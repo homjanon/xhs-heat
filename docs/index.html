@@ -166,6 +166,31 @@ h2 .n{font-size:11.5px;color:var(--ink4);font-weight:400}
 .xqlist .src{font-size:11px;color:var(--accent);text-decoration:none;margin-left:6px;white-space:nowrap}
 .xqlist .src:hover{text-decoration:underline}
 
+/* ---------- AI summary ---------- */
+.mainline{margin:14px 0 4px;padding:11px 14px;border-radius:9px;background:var(--accent-soft);
+  border-left:3px solid var(--accent);font-size:13.5px;line-height:1.7;color:var(--ink2)}
+.mainline b{color:var(--accent);font-weight:600;margin-right:6px}
+.aibox{background:#f4f6f3;border:1px solid var(--line2);border-radius:8px;padding:10px 12px;margin:8px 0 4px}
+.aih{font-size:11.5px;color:var(--ink4);margin-bottom:5px}
+.aih b{color:var(--accent);font-weight:600}
+.aibox ul{margin:0;padding-left:17px}
+.aibox li{font-size:12.5px;line-height:1.75;color:var(--ink2)}
+.aim{margin-top:6px;font-size:11.5px;color:var(--ink4)}
+
+/* ---------- expandable detail ---------- */
+tr.detail>td{background:#fbfbf9;padding:2px 12px 12px}
+.dlist{list-style:none;margin:0;padding:0}
+.dlist li{padding:8px 0;border-top:1px solid var(--line2);font-size:12.5px;line-height:1.7}
+.dlist li:first-child{border-top:0}
+.dlist .dt{color:var(--ink);font-weight:600}
+.dlist .db{color:var(--ink3);margin-top:2px}
+.dlist .dm{color:var(--ink4);font-size:11px;margin-top:3px}
+.dlist a{color:var(--accent);text-decoration:none}
+.dlist a:hover{text-decoration:underline}
+tr.rowopen>td{background:#fbfbf9}
+.pop tbody tr:not(.detail){cursor:pointer}
+.pop tbody tr:not(.detail):hover>td{background:#fcfcfa}
+
 /* ---------- popularity table ---------- */
 .pop{width:100%;border-collapse:collapse;font-size:12.5px;background:var(--card);
   border:1px solid var(--line);border-radius:10px;overflow:hidden}
@@ -288,6 +313,8 @@ footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);font-si
   <div id="newcomers"></div>
 
   </div>
+
+  <div id="mainline" class="mainline" style="display:none"></div>
 
   <h2>概念热度 <span class="n">两榜个股的概念标签聚合，接近板块级关注度</span></h2>
   <div class="chips" id="conceptChips"></div>
@@ -604,6 +631,15 @@ function renderReference(d){
       ? '<span class="chip line">匹配 '+gate.matched_total+' 处资产提及</span>'
       : '<span class="chip line">'+ESC(gate.note||"样本不足，不参与判定")+'</span>');
 
+  /* 今日主线（LLM 一句话） */
+  const ml = d.reference && d.reference.ai_line;
+  if(ml){
+    $("#mainline").innerHTML = '<b>今日主线</b>'+ESC(ml);
+    $("#mainline").style.display = "";
+  } else {
+    $("#mainline").style.display = "none";
+  }
+
   /* 消息面 */
   const news = ref.news||{};
   const nrows = news.by_asset||[];
@@ -623,7 +659,9 @@ function renderReference(d){
       + '<td class="num">'+(x.inst_count||0)+'</td>'
       + '<td class="num '+dcls+'">'+d+'</td>'
       + '<td class="cc">'+ESC(((x.sources||[])[0]||"—").replace("财联社·",""))
-        + ((x.sources||[]).length>1 ? ' <span class="rk0">+'+(x.sources.length-1)+'</span>' : '')+'</td></tr>';
+        + ((x.sources||[]).length>1 ? ' <span class="rk0">+'+(x.sources.length-1)+'</span>' : '')+'</td></tr>'
+      + '<tr class="detail hidden" data-detail="news'+i+'"><td colspan="6">'
+        + dlist(x.samples||[], "news", x.ai) + '</td></tr>';
   }).join("") : '<tr><td colspan="6" style="color:var(--ink4)">本期无数据</td></tr>';
 
   /* 微博讨论 */
@@ -642,7 +680,9 @@ function renderReference(d){
       + '<td class="num">'+x.count+'</td>'
       + '<td class="num">'+(x.author_count||0)+'</td>'
       + '<td class="num">'+tone+'</td>'
-      + '<td class="num '+dcls+'">'+d+'</td></tr>';
+      + '<td class="num '+dcls+'">'+d+'</td></tr>'
+      + '<tr class="detail hidden" data-detail="wb'+i+'"><td colspan="6">'
+        + dlist(x.samples||[], "weibo") + '</td></tr>';
   }).join("") : '<tr><td colspan="6" style="color:var(--ink4)">本期无数据</td></tr>';
 
   /* ETF 资金流 */
@@ -740,12 +780,55 @@ function renderReference(d){
       +(raw.length>60?'<span class="expandtip"> · 点击展开</span>':'')+'</div></li>';
   }).join("") : '<li><span class="n" style="color:var(--ink4)">无条目</span></li>';
 
+  bindRowToggle();
+
   $$("#xqList li").forEach(function(li){
     li.addEventListener("click", function(e){
       if (e.target.tagName === "A") return;   // 点链接直接跳转，不折叠
       li.classList.toggle("open");
       const tip = li.querySelector(".expandtip");
       if (tip) tip.textContent = li.classList.contains("open") ? " · 点击收起" : " · 点击展开";
+    });
+  });
+}
+
+function dlist(items, kind, ai){
+  let head = "";
+  if(ai && ai.points && ai.points.length){
+    head = '<div class="aibox"><div class="aih"><b>AI 摘要</b>'
+      + (ai.model ? ' · '+ESC(ai.model) : '') + '</div><ul>'
+      + ai.points.map(function(p){return '<li>'+ESC(p)+'</li>';}).join("") + '</ul>'
+      + '<div class="aim">倾向 '+ESC(ai.tone||"—")
+      + (ai.watch ? ' ｜ 盯：'+ESC(ai.watch) : '') + '</div></div>';
+  }
+  if(!items || !items.length) return head + '<div class="hint">无原文条目</div>';
+  return head + _dlistRows(items, kind);
+}
+
+function _dlistRows(items, kind){
+  return '<ul class="dlist">' + items.map(function(it){
+    if(kind === "news"){
+      const meta = [it.src, it.time, it.inst].filter(Boolean).join(" · ");
+      const t = it.url ? '<a href="'+ESC(it.url)+'" target="_blank" rel="noopener">'+ESC(it.title)+'</a>' : ESC(it.title);
+      const body = (it.text && it.text !== it.title) ? '<div class="db">'+ESC(it.text)+'</div>' : '';
+      return '<li><div class="dt">'+t+'</div>'+body+'<div class="dm">'+ESC(meta)+'</div></li>';
+    }
+    const meta = [it.time, it.kw ? ("#" + it.kw) : ""].filter(Boolean).join(" · ");
+    const link = it.url ? ' <a href="'+ESC(it.url)+'" target="_blank" rel="noopener">原帖 ↗</a>' : '';
+    return '<li><div class="db" style="color:var(--ink2)">'+ESC(it.text)+'</div>'
+      + '<div class="dm">'+ESC(meta)+link+'</div></li>';
+  }).join("") + '</ul>';
+}
+
+function bindRowToggle(){
+  $$("table.pop tbody tr").forEach(function(tr){
+    if (tr.classList.contains("detail")) return;
+    tr.addEventListener("click", function(e){
+      if (e.target.tagName === "A") return;
+      const next = tr.nextElementSibling;
+      if (!next || !next.classList.contains("detail")) return;
+      next.classList.toggle("hidden");
+      tr.classList.toggle("rowopen");
     });
   });
 }
@@ -765,8 +848,21 @@ function renderCandidates(d){
 
 function renderEvents(d){
   const brs = d.breakouts||[];
+  const aes = d.asset_events||[];
   let html = "";
-  html += '<h2>抖音出圈事件 <span class="n">全网级信号，单独成层</span></h2>';
+  html += '<h2>资产事件 <span class="n">规则触发 + 人话标题，事实与门槛见下</span></h2>';
+  html += aes.length
+    ? '<table style="width:100%"><thead><tr><th>日期</th><th>资产</th><th>触发</th><th>事实</th></tr></thead><tbody>'
+      + aes.map(function(e){
+          const t = e.title_llm ? ESC(e.title_llm) : ESC(e.title||"");
+          return '<tr><td>'+ESC(e.date)+'</td><td>'+ESC(e.asset)+'</td>'
+            + '<td><span class="badge">'+ESC((e.rules||[]).join(" "))+'</span></td>'
+            + '<td style="font-size:12px">'+t
+            + (e.title_llm? '<div class="dm" style="color:var(--ink4);font-size:11px">'+ESC(e.title)+'</div>' : '')
+            + '</td></tr>';
+        }).join("") + '</tbody></table>'
+    : '<div class="hint">今日无资产事件（门槛未达：消息面 ≥8 条且 ≥8 家机构 / 讨论 ≥2 倍基线 / 加红 ≥3 条）</div>';
+  html += '<h2 style="margin-top:26px">出圈事件 <span class="n">抖音 + 微博热搜</span></h2>';
   html += brs.length
     ? '<table style="width:100%"><thead><tr><th>日期</th><th>词条</th><th style="width:44px">名次</th><th style="width:64px" class="num">热值</th><th>资产</th><th style="width:44px">连续</th></tr></thead><tbody>'
       + brs.map(function(b){
