@@ -243,6 +243,12 @@
           }
         ],
         "dropped": "华尔街见闻(/wallstreetcn/live 100条,命中43%)：与财联社重复度高，按 2026-12-01 决定不接"
+      },
+      "llm": {
+        "enabled": true,
+        "summary_top": 10,
+        "filter_breakout": true,
+        "comment": "LLM 只做「批量→人话」：资产摘要(Top10)、今日主线、出圈误判过滤；热度/排名/环比/去重一律走规则"
       }
     }
   },
@@ -827,14 +833,17 @@
     "limits": {
       "max_notes_for_llm": 500,
       "batch_size": 20,
-      "timeout_s": 75,
+      "timeout_s": 40,
       "min_text_len": 12,
       "comment": "词典先行后仅长尾进 LLM；单批失败只丢该批，绝不中断整批",
-      "rate_limit_cooldown_s": 60
+      "rate_limit_cooldown_s": 60,
+      "max_fail_streak": 3,
+      "fail_cooldown_s": 600
     },
     "budget": {
       "expected_daily_calls": "词典先行后约 200-400 条长尾，10-20 批",
-      "circuit_breaker": "429 → 该档冷却 60s 后允许重试（不整轮拉黑）；403/404/410 → 永久跳过；503/超时 → 换下一档；全部失败 → 词典口径"
+      "circuit_breaker": "429 → 该档冷却 60s 后允许重试（不整轮拉黑）；403/404/410 → 永久跳过；503/超时 → 换下一档；全部失败 → 词典口径",
+      "chain_rule": "逐档降级（与 portfolio 同规则）：429→该档冷却 60s 并换下一档；401/403/404/410→永久跳过；超时/5xx/解析失败→换下一档，连续 3 次失败本轮跳过 10 分钟；全失败→降级为规则口径"
     }
   },
   "hard_rules": {
@@ -974,7 +983,24 @@
     ],
     "capacity": 300,
     "eviction": "按事件峰值热度降序淘汰",
-    "rescore_batch": 30
+    "rescore_batch": 30,
+    "asset_rules": {
+      "comment": "资产事件规则（2026-12-01 重建）：数据来自消息面与微博，不再依赖小红书热度序列",
+      "news_surge": {
+        "min_count": 8,
+        "min_inst": 8,
+        "min_delta_pct": 50,
+        "cold_start_count": 15
+      },
+      "weibo_surge": {
+        "min_count": 8,
+        "ratio": 2.0,
+        "baseline_days": 7
+      },
+      "important_cluster": {
+        "min_important": 3
+      }
+    }
   },
   "schedule": {
     "trigger": "CF Worker qdii-dispatch 心跳 → workflow_dispatch（collect=run）；16:05 槽位",
