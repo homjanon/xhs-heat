@@ -28,10 +28,12 @@ from common import DATA_DIR, log, now_cn, write_json  # noqa: E402
 SNAP_DIR = os.path.join(DATA_DIR, "weibo")
 
 # 财经信号词：用于热搜里挑出财经条目（热搜没有资产标签）
-FIN_WORDS = ["股", "A股", "港股", "美股", "涨", "跌", "基金", "债", "利率", "降息", "加息",
-             "央行", "证监会", "国常会", "楼市", "房价", "金价", "黄金", "白银", "比特币",
-             "汇率", "人民币", "关税", "涨停", "跌停", "GDP", "CPI", "通胀", "芯片", "算力",
-             "半导体", "新能源", "车", "消费", "经济", "税", "补贴", "就业", "PMI"]
+# 只用「强财经词」：单字（股/跌/涨/价/车）会把「沙溢一股老人味」这种误收进来
+FIN_WORDS = ["A股", "港股", "美股", "股市", "个股", "板块", "基金", "ETF", "债券", "国债",
+             "利率", "降息", "加息", "降准", "央行", "证监会", "国常会", "汇率", "人民币",
+             "关税", "涨停", "跌停", "楼市", "房价", "金价", "黄金", "白银", "原油",
+             "比特币", "以太坊", "GDP", "CPI", "PMI", "通胀", "半导体", "芯片", "算力",
+             "新能源", "光伏", "储能", "军工", "创新药", "稀土", "解禁", "IPO", "降税"]
 
 
 def _author_of(item):
@@ -47,10 +49,26 @@ def _hash(s):
     return hashlib.sha1((s or "").encode("utf-8")).hexdigest()[:10]
 
 
+def clean_text(t):
+    """微博 description 里既有真标签也有转义标签（&lt;a&gt;），必须先解实体再剥一次。"""
+    import html as _h
+
+    t = re.sub(r"<script.*?</script>", " ", t or "", flags=re.S)
+    t = re.sub(r"<br\s*/?>", " ", t)
+    t = re.sub(r"<[^>]+>", " ", t)
+    t = _h.unescape(t)
+    t = re.sub(r"<[^>]+>", " ", t)          # 二次剥：转义出来的标签
+    t = re.sub(r"//weibo\.com/\S+", " ", t)
+    t = re.sub(r"https?://\S+", " ", t)
+    t = re.sub(r"\[\+?\d+\]", " ", t)          # 图片占位 [+3]
+    return re.sub(r"\s+", " ", t).strip()
+
+
 def _body(item):
     """去掉开头的「作者:」，保留正文"""
-    t = item.get("text") or ""
-    return re.sub(r"^.{1,20}?[:：]\s*", "", t).strip() or t
+    t = clean_text(item.get("text") or "")
+    t = re.sub(r"^.{1,20}?\s*[:：]\s*", "", t).strip()
+    return t or clean_text(item.get("title") or "")
 
 
 def fetch_keyword(kw, cfg, timeout=20):
@@ -112,7 +130,7 @@ def build(cfg, adict, date=None, limit_keywords=None):
                 "kw": kw,
                 "text": text[:200],
                 "author": _hash(author),
-                "time": it.get("pub") or "",
+                "time": _fmt_time(it.get("pub")),
                 "url": link,
                 "assets": aids,
                 "tone": _classify(text, pos, neg),
@@ -135,14 +153,15 @@ def build(cfg, adict, date=None, limit_keywords=None):
                 a["pos"] += 1
             elif n["tone"] == "偏空":
                 a["neg"] += 1
-            if len(a["samples"]) < 2:
-                a["samples"].append({"text": n["text"][:70], "url": n["url"]})
+            a["samples"].append({"text": n["text"][:220], "url": n["url"],
+                                 "time": n["time"], "kw": n["kw"]})
 
     rows = []
     for a in agg.values():
         a["author_count"] = len(a["authors"])
         a.pop("authors", None)
         a["tone"] = ("偏多" if a["pos"] > a["neg"] else ("偏空" if a["neg"] > a["pos"] else "中性"))
+        a["samples"] = a["samples"][:8]
         rows.append(a)
     rows.sort(key=lambda x: (-x["count"], -x["author_count"]))
 
@@ -180,6 +199,21 @@ def build(cfg, adict, date=None, limit_keywords=None):
         "source": "weibo(keyword)",
         "note": "" if rows else "本期无命中（可能实例异常）",
     }
+
+
+def _fmt_time(raw):
+    if not raw:
+        return ""
+    try:
+        from datetime import datetime, timedelta, timezone
+        from email.utils import parsedate_to_datetime
+
+        dt = parsedate_to_datetime(raw)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone(timedelta(hours=8))).strftime("%m-%d %H:%M")
+    except Exception:
+        return ""
 
 
 def _yesterday(date):
