@@ -131,12 +131,12 @@
         }
       ],
       "rsshub_instances": [
-        "https://hub.slarker.me",
-        "https://rsshub.rssforever.com",
-        "https://rsshub.umzzz.com",
         "https://rsshub.isrss.com",
+        "https://hub.slarker.me",
         "https://rsshub.ktachibana.party",
-        "https://rsshub-balancer.virworks.moe"
+        "https://rsshub-balancer.virworks.moe",
+        "https://rsshub.rssforever.com",
+        "https://rsshub.umzzz.com"
       ],
       "instance_policy": "按序兜底、命中即止（复用 ai-radar 实例池）；对照车道条数下限不达标不阻断主车道",
       "gate": {
@@ -152,6 +152,97 @@
       "etf": {
         "enabled": true,
         "note": "资金流：腾讯行情批量取 ETF 成交额，与自身 5 日均值比得量比"
+      },
+      "rsshub_note": "2026-12-01 逐个实测 docs.rsshub.app/zh/guide/instances 的公共实例（19 个）：仅 isrss / slarker / ktachibana / virworks 可用；微博关键词只有 isrss 与 ktachibana 支持。按延迟排序",
+      "weibo": {
+        "enabled": true,
+        "comment": "社媒侧：微博关键词搜索。2026-12-01 实测 15 词全部命中 ≥78%，无互动数（路由不给转发/评论/点赞）",
+        "route": "/weibo/keyword/",
+        "hot_route": "/weibo/search/hot",
+        "interval_s": 1.2,
+        "keywords": [
+          "半导体",
+          "债基",
+          "科创50",
+          "军工",
+          "机器人",
+          "算力",
+          "美股",
+          "港股",
+          "红利",
+          "A股",
+          "纳指",
+          "比特币",
+          "恒生科技",
+          "创业板",
+          "黄金"
+        ],
+        "keywords_note": "实测命中率：半导体/债基/科创50/军工/机器人/算力/美股/港股/红利=100%，A股/纳指/比特币/恒生科技/创业板=90%，黄金=78%；已剔除『基金』(公益噪声,10%)、『消费』(0%)、『降息』(33%,非资产)",
+        "pos_words": [
+          "抄底",
+          "加仓",
+          "上车",
+          "补仓",
+          "买入",
+          "加码",
+          "满仓",
+          "定投",
+          "反弹"
+        ],
+        "neg_words": [
+          "割肉",
+          "清仓",
+          "下车",
+          "止损",
+          "套牢",
+          "减仓",
+          "跑路",
+          "腰斩",
+          "亏麻"
+        ]
+      },
+      "news": {
+        "enabled": true,
+        "comment": "消息面：研报 + 快讯。2026-12-01 实测命中率：研报策略 88%、财联社看盘 80%、基金 73%、加红 67%、readhub 47%",
+        "feeds": [
+          {
+            "id": "em_strategy",
+            "name": "东财研报·策略",
+            "route": "/eastmoney/report/strategyreport",
+            "kind": "report"
+          },
+          {
+            "id": "em_macro",
+            "name": "东财研报·宏观",
+            "route": "/eastmoney/report/macresearch",
+            "kind": "report"
+          },
+          {
+            "id": "cls_watch",
+            "name": "财联社·看盘",
+            "route": "/cls/telegraph/watch",
+            "kind": "flash"
+          },
+          {
+            "id": "cls_fund",
+            "name": "财联社·基金",
+            "route": "/cls/telegraph/fund",
+            "kind": "flash"
+          },
+          {
+            "id": "cls_red",
+            "name": "财联社·加红",
+            "route": "/cls/telegraph/red",
+            "kind": "important"
+          },
+          {
+            "id": "readhub",
+            "name": "Readhub·财经",
+            "route": "/readhub/financial_express",
+            "kind": "flash"
+          }
+        ],
+        "dropped": "华尔街见闻(/wallstreetcn/live 100条,命中43%)：与财联社重复度高，按 2026-12-01 决定不接"
       }
     }
   },
@@ -919,7 +1010,9 @@
     "agg_days": 400,
     "push_days": 90,
     "douyin_days": 180,
-    "etf_days": 180
+    "etf_days": 180,
+    "weibo_days": 180,
+    "news_days": 180
   },
   "copy": {
     "title": "资产热度雷达",
