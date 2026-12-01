@@ -381,6 +381,22 @@ def build(cfg, dict_obj, date=None):
         except Exception as e:
             etf = {"ok": False, "rows": [], "note": "异常: %s" % truncate(str(e), 60)}
 
+    # 社媒侧（微博关键词）与消息面（研报+快讯）：失败各自降级，互不牵连
+    weibo, news, wb_break = ({"ok": False, "by_asset": [], "note": "未启用"} for _ in range(3))
+    if lane.get("weibo", {}).get("enabled", True):
+        try:
+            import weibo_hot
+            weibo = weibo_hot.build(cfg, dict_obj, date=date)
+            wb_break = weibo_hot.build_breakout(cfg, dict_obj)
+        except Exception as e:
+            weibo = {"ok": False, "by_asset": [], "note": "异常: %s" % truncate(str(e), 60)}
+    if lane.get("news", {}).get("enabled", True):
+        try:
+            import news_flow
+            news = news_flow.build(cfg, dict_obj, date=date)
+        except Exception as e:
+            news = {"ok": False, "by_asset": [], "note": "异常: %s" % truncate(str(e), 60)}
+
     sources = []
     sources.append({"id": "xueqiu_hots", "name": "雪球热帖", "ok": hots["ok"],
                     "items": len(hots["items"]),
@@ -393,6 +409,10 @@ def build(cfg, dict_obj, date=None):
                     "items": len(douyin.get("items") or []), "note": douyin.get("note", "")})
     sources.append({"id": "etf_flow", "name": "ETF 资金流", "ok": etf.get("ok", False),
                     "items": etf.get("count", 0), "note": etf.get("note", "")})
+    sources.append({"id": "weibo", "name": "微博关键词", "ok": weibo.get("ok", False),
+                    "items": weibo.get("notes", 0), "note": weibo.get("note", "")})
+    sources.append({"id": "news", "name": "研报+快讯", "ok": news.get("ok", False),
+                    "items": news.get("items", 0), "note": news.get("note", "")})
 
     return {
         "ok": hots["ok"] or pop["ok"] or ths["ok"] or douyin.get("ok") or etf.get("ok"),
@@ -408,6 +428,9 @@ def build(cfg, dict_obj, date=None):
         "ths_hot": (ths.get("items") or [])[:20],
         "douyin": douyin,
         "etf": etf,
+        "weibo": weibo,
+        "news": news,
+        "weibo_breakout": wb_break,
         "trends": trends,
         "both_count": sum(1 for s in all_stocks if s["both"]),
         "diverge_count": sum(1 for s in all_stocks if s["diverge"]),
