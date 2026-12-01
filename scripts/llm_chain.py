@@ -45,6 +45,7 @@ class LLMChain:
                 "blocked": not key,        # 无 Key 直接视为不可用
                 "blocked_reason": "" if key else "未配置 %s" % m.get("api_key_env"),
                 "cool_until": 0.0,        # 429 只冷却一阵，不是永久拉黑
+                "fail_streak": 0,          # 连续瞬时失败次数
             })
         self.calls = 0
         self.errors = []
@@ -80,6 +81,7 @@ class LLMChain:
             try:
                 text = self._call_one(b, system, user, max_tokens)
                 if text and text.strip():
+                    b["fail_streak"] = 0
                     self.calls += 1
                     if b["name"] not in self.used:
                         self.used.append(b["name"])
@@ -98,7 +100,14 @@ class LLMChain:
                 log("    ⛔ %s 429，冷却 %ds（后续批次可重试）" % (b["name"], self.cooldown_s))
             except Exception as e:                      # 瞬时错误：换下一档
                 last_err = "%s: %s" % (b["name"], e)
-                log("    ⚠️ %s" % truncate(last_err, 120))
+                b["fail_streak"] = int(b.get("fail_streak") or 0) + 1
+                if b["fail_streak"] >= int(self.limits.get("max_fail_streak", 3)):
+                    # 连续失败说明这一档对本轮已经不可用，别再每次都等它超时
+                    b["cool_until"] = time.time() + float(self.limits.get("fail_cooldown_s", 600))
+                    b["blocked_reason"] = "连续失败 %d 次，本轮跳过" % b["fail_streak"]
+                    log("    ⏭️ %s 连续失败 %d 次，本轮跳过" % (b["name"], b["fail_streak"]))
+                else:
+                    log("    ⚠️ %s" % truncate(last_err, 120))
         self.errors.append(last_err)
         raise Degraded(last_err or "全部模型失败")
 
