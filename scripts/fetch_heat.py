@@ -267,6 +267,7 @@ def build_payload(date, ranked, surge, newbs, ref, lane_tags, stats, quality,
         "reference": ref,
         "candidates": candidates,
         "breakouts": (heat_mod.load_events().get("breakouts") or [])[:30],
+        "asset_events": (heat_mod.load_events().get("asset_events") or [])[:30],
         "disclaimer": config["compliance"]["disclaimer"],
     }
 
@@ -541,6 +542,20 @@ def run_reference_only(cfg, date, args, t0):
     except Exception as e:
         log("  ⚠️ 出圈事件入库失败：%s" % e)
 
+    # LLM：资产摘要 / 今日主线 / 出圈误判过滤（失败静默降级）
+    try:
+        import llm_summary
+        ref = llm_summary.enrich(cfg, ref, date)
+    except Exception as e:
+        log("  ⚠️ LLM 增强跳过：%s" % str(e)[:60])
+
+    # 资产事件（新规则：消息面 + 微博，不再依赖小红书）
+    try:
+        import asset_events
+        asset_events.update(ref, date, cfg)
+    except Exception as e:
+        log("  ⚠️ 资产事件跳过：%s" % str(e)[:60])
+
     stocks = ref.get("stocks") or []
     concepts = ref.get("concepts") or []
     quality = {
@@ -568,6 +583,7 @@ def run_reference_only(cfg, date, args, t0):
         "leaderboard": [], "surge": [], "newcomers": [], "events_recent": [],
         "reference": ref, "candidates": [],
         "breakouts": (heat_mod.load_events().get("breakouts") or [])[:30],
+        "asset_events": (heat_mod.load_events().get("asset_events") or [])[:30],
         "disclaimer": cfg["compliance"]["disclaimer"],
     }
     write_json(os.path.join(DOCS, "latest.json"), payload, indent=None)
