@@ -83,6 +83,18 @@ def main():
     check("事件规则全部已实现", configured <= implemented,
           "未实现：" + ",".join(sorted(configured - implemented)) if configured - implemented else "")
 
+    # 3.1 参考车道新增项（微博 / 消息面 / RSSHub 实例）
+    ref = cfg["lanes"]["reference"]
+    wb = ref.get("weibo") or {}
+    kws = wb.get("keywords") or []
+    check("微博词表 10–20 个", 10 <= len(kws) <= 20, "%d 个" % len(kws))
+    check("微博词表无歧义词", not any(k in ("基金", "消费", "股票", "市场") for k in kws))
+    check("微博多空词表非空", bool(wb.get("pos_words")) and bool(wb.get("neg_words")))
+    nw = ref.get("news") or {}
+    check("消息面源 ≥5 个", len(nw.get("feeds") or []) >= 5, "%d 个" % len(nw.get("feeds") or []))
+    check("RSSHub 实例 ≥4 个", len(ref.get("rsshub_instances") or []) >= 4,
+          "%d 个" % len(ref.get("rsshub_instances") or []))
+
     # 4 质量闸门
     q = cfg["quality_gates"]
     for k in ("min_effective_notes", "min_extract_confidence", "marketing_ratio_warn"):
