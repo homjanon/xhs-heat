@@ -28,6 +28,22 @@ SNAP_DIR = os.path.join(DATA_DIR, "news")
 INST_RE = re.compile(r"^[\[【]([^\]】]{2,12})[\]】]\s*")
 
 
+def _publish_time(raw):
+    """RSS pubDate → 北京时间 HH:MM（当天只显示时分，跨天带日期）"""
+    if not raw:
+        return ""
+    try:
+        from datetime import datetime, timezone, timedelta
+        from email.utils import parsedate_to_datetime
+
+        dt = parsedate_to_datetime(raw)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone(timedelta(hours=8))).strftime("%m-%d %H:%M")
+    except Exception:
+        return ""
+
+
 def _norm_title(t):
     """去机构前缀与标点，用于跨源去重（同一件事财联社和 readhub 都会发）"""
     t = INST_RE.sub("", t or "")
@@ -88,14 +104,23 @@ def build(cfg, adict, date=None, limit_feeds=None):
                     a["insts"].add(inst)
                 if f.get("kind") == "important":
                     a["important"] += 1
-                if len(a["samples"]) < 2:
-                    a["samples"].append({"title": title[:80], "url": it.get("link") or "",
-                                         "src": f["name"]})
+                a["samples"].append({
+                    "title": title[:100],
+                    "text": re.sub(r"\s+", " ", text or "")[:260],
+                    "src": f["name"],
+                    "kind": f.get("kind", "flash"),
+                    "time": _publish_time(it.get("pub")),
+                    "inst": inst,
+                    "url": it.get("link") or "",
+                })
         feed_stat.append({"id": f["id"], "name": f["name"], "ok": True, "items": got})
         log("   ✓ %-12s %2d 条（去重后新增 %d）" % (f["name"], len(res["items"]), got))
 
+    KIND_W = {"important": 0, "report": 1, "flash": 2}
     rows = []
     for a in agg.values():
+        a["samples"].sort(key=lambda x: (KIND_W.get(x["kind"], 9), x["time"] or ""), reverse=False)
+        a["samples"] = a["samples"][:8]
         a["inst_count"] = len(a["insts"])
         a["source_count"] = len(a["sources"])
         a["insts"] = sorted(a["insts"])[:4]
