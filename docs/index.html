@@ -252,9 +252,9 @@ footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);font-si
   <div class="kicker">ASSET HEAT RADAR</div>
   <h1>资产热度雷达<small id="hDate"></small></h1>
   <div class="duo">
-    <span><b>资金侧</b> 东财 / 同花顺人气 · 抖音出圈</span>
+    <span><b>资金侧</b> 东财 / 同花顺人气 · ETF 成交 · 研报快讯</span>
     <span class="sep">|</span>
-    <span class="muted"><b>社媒侧</b> 小红书（已放弃）</span>
+    <span><b>社媒侧</b> 微博讨论 · 抖音/微博出圈</span>
   </div>
   <div class="meta" id="hMeta"></div>
   <div id="banner"></div>
@@ -304,7 +304,33 @@ footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);font-si
     <tbody id="etfBody"></tbody>
   </table>
 
-  <h2>抖音出圈 <span class="n">全网级信号，单独成层，不进热度加权</span></h2>
+  <h2>消息面热度 <span class="n">研报 + 快讯：资产被报道的次数与机构覆盖</span></h2>
+  <div class="srcline" id="newsSrc"></div>
+  <table class="pop">
+    <thead><tr>
+      <th style="width:30px">#</th><th>资产</th>
+      <th style="width:52px" class="num">条数</th>
+      <th style="width:52px" class="num">机构</th>
+      <th style="width:52px" class="num">环比</th>
+      <th>来源</th>
+    </tr></thead>
+    <tbody id="newsBody"></tbody>
+  </table>
+
+  <h2>微博讨论 <span class="n">散户在说什么：条数、作者数、词面多空</span></h2>
+  <div class="srcline" id="wbSrc"></div>
+  <table class="pop">
+    <thead><tr>
+      <th style="width:30px">#</th><th>资产</th>
+      <th style="width:52px" class="num">条数</th>
+      <th style="width:52px" class="num">作者</th>
+      <th style="width:58px" class="num">倾向</th>
+      <th style="width:52px" class="num">环比</th>
+    </tr></thead>
+    <tbody id="wbBody"></tbody>
+  </table>
+
+  <h2>出圈 <span class="n">抖音 + 微博热搜，双源交叉，不进热度加权</span></h2>
   <div class="srcline" id="dySrc"></div>
   <div class="dylist" id="dyList"></div>
 
@@ -359,10 +385,15 @@ footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);font-si
 分歧   = 两榜名次相差 ≥ 20（一个源很热、另一个没跟上）</div>
     <p style="margin-top:10px">个股明细默认折叠——30 行股票名的信息量远不如一句"CPO 11 只"。要看个股再展开。</p>
 
-    <h3>社媒侧（小红书）· 暂停中</h3>
-    <p>2026-11-27 起停采：账号收到官方「疑似第三方工具自动浏览」的违规预警。为避免封号，至少静默 14 天，期间不换号、不重试、不删笔记、不改资料（同设备指纹会关联新号）。</p>
-    <p>停采期间页面照常出——这是架构层面就设计好的降级路径，不是事故。恢复后按「每周 2 次 × 6 个核心词」先验证一周。</p>
-    <p style="color:var(--ink3);font-size:12.5px">原热度的算法（保留，恢复后启用）：<code>Heat = 100 × (0.45·V + 0.35·E + 0.20·M)</code>，V 讨论量 / E 互动量 / M 3 日动量；历史满 30 天后用 90 日滚动分位归一，之前走冷启动截面归一。</p>
+    <h3>社媒侧 · 微博</h3>
+    <p>用微博关键词搜索替代小红书：15 个词 × 10 条/词，命中资产率实测 78–100%（半导体/债基/科创50/军工/机器人/算力/美股/港股/红利 = 100%，A股/纳指/比特币/恒生科技/创业板 = 90%，黄金 = 78%）。</p>
+    <p><strong>硬限制：微博路由不返回互动数</strong>（转发/评论/点赞），所以这里只有「条数 + 去重作者数 + 词面多空」三项，<strong>没有「深度」维度</strong>——不假装有。</p>
+    <p style="color:var(--ink3);font-size:12.5px">多空判定是词面统计：偏多词（抄底/加仓/上车/补仓/买入/加码/满仓/定投/反弹）多于偏空词（割肉/清仓/下车/止损/套牢/减仓/跑路/腰斩/亏麻）记「偏多」，反之「偏空」，相等「中性」。这是粗略倾向，不是情绪模型。</p>
+
+    <h3>消息面 · 研报与快讯</h3>
+    <p>东财研报（策略 + 宏观，各 50 条）+ 财联社电报（看盘/基金/加红，各 15 条）+ Readhub 财经快讯（30 条），去重后约 165 条，覆盖 32 个资产、46 家机构。实测资产命中率：研报策略 88%、财联社看盘 80%、基金 73%、加红 67%、Readhub 47%。</p>
+    <p>指标三个：<strong>条数</strong>（24h 内被报道次数）、<strong>机构数</strong>（几家券商在写）、<strong>加红</strong>（财联社标红的重要条目）。</p>
+    <p style="color:var(--ink3);font-size:12.5px">刻意不接华尔街见闻（100 条/次，命中 43%）——与财联社重复度高，边际信息少。<br>「消息面」是被报道次数，「社媒」是被讨论次数，单位不同，<strong>不做加法</strong>。</p>
 
     <h3>ETF 资金流</h3>
     <p>把「概念热度」落到真金白银上：取词典里 17 只能映射到资产的 ETF，用腾讯行情批量拿<strong>成交额</strong>，再与自身近 5 日均值比得<strong>量比</strong>。成交额是存量，量比才是变化——后者需要每天累积快照，满 3 天后才有值。</p>
@@ -377,6 +408,8 @@ footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);font-si
       <li>东财人气榜：个股级散户关注度，100 只，含排名变化</li>
       <li>同花顺热榜：第二源，100 只，自带热度值、涨跌幅、概念标签</li>
       <li>雪球热帖：资产级提及，单次约 10 条——样本薄，只作旁证；匹配 &lt;6 处或单资产 &lt;2 次时不判定</li>
+      <li>微博：关键词搜索 15 词（每词 10 条，不可分页）+ 热搜 53 条（只进出圈）</li>
+      <li>研报快讯：东财研报 100 条 / 财联社 45 条 / Readhub 30 条，跨源按标题去重</li>
       <li>雪球 screener（follow7d/tweet）实测返回空列表且触发 IP 封禁，已放弃</li>
       <li>抖音热榜：iesdouyin 公开接口，50 条/次，只做出圈事件</li>
       <li>ETF 资金流：腾讯行情 qt.gtimg.cn，17 只映射到资产的 ETF</li>
@@ -571,6 +604,47 @@ function renderReference(d){
       ? '<span class="chip line">匹配 '+gate.matched_total+' 处资产提及</span>'
       : '<span class="chip line">'+ESC(gate.note||"样本不足，不参与判定")+'</span>');
 
+  /* 消息面 */
+  const news = ref.news||{};
+  const nrows = news.by_asset||[];
+  const nfail = (news.failures||[]).length;
+  $("#newsSrc").innerHTML =
+      '<span class="chip '+(news.ok?"ok":"bad")+'">'+(news.ok?("去重后 "+news.items+" 条"):"不可用")+'</span>'
+    + (news.institutions? '<span class="chip line">机构 '+news.institutions+' 家</span>' : '')
+    + (nfail? '<span class="chip bad">失败源 '+nfail+'</span>' : '')
+    + (news.note? '<span class="chip line">'+ESC(news.note)+'</span>' : '');
+  $("#newsBody").innerHTML = nrows.length ? nrows.map(function(x,i){
+    const d = (x.delta==null) ? "—" : ((x.delta>0?"+":"")+x.delta);
+    const dcls = (x.delta>0) ? "up-pct" : (x.delta<0 ? "down-pct" : "");
+    return '<tr><td class="rk0">'+(i+1)+'</td>'
+      + '<td><span class="nm">'+ESC(x.name)+'</span>'
+      + (x.important?'<span class="badge">加红</span>':'')+'</td>'
+      + '<td class="num">'+x.count+'</td>'
+      + '<td class="num">'+(x.inst_count||0)+'</td>'
+      + '<td class="num '+dcls+'">'+d+'</td>'
+      + '<td class="cc">'+ESC(((x.sources||[])[0]||"—").replace("财联社·",""))
+        + ((x.sources||[]).length>1 ? ' <span class="rk0">+'+(x.sources.length-1)+'</span>' : '')+'</td></tr>';
+  }).join("") : '<tr><td colspan="6" style="color:var(--ink4)">本期无数据</td></tr>';
+
+  /* 微博讨论 */
+  const wb = ref.weibo||{};
+  const wrows = wb.by_asset||[];
+  $("#wbSrc").innerHTML =
+      '<span class="chip '+(wb.ok?"ok":"bad")+'">'+(wb.ok?("命中 "+wb.notes+" 条 / "+wb.keywords+" 词"):"不可用")+'</span>'
+    + (wb.note? '<span class="chip line">'+ESC(wb.note)+'</span>' : '')
+    + '<span class="chip line">无互动数据，只做条数/作者/词面倾向</span>';
+  $("#wbBody").innerHTML = wrows.length ? wrows.map(function(x,i){
+    const d = (x.delta==null) ? "—" : ((x.delta>0?"+":"")+x.delta);
+    const dcls = (x.delta>0) ? "up-pct" : (x.delta<0 ? "down-pct" : "");
+    const tone = '<span class="'+(x.tone==="偏多"?"up-pct":(x.tone==="偏空"?"down-pct":"rk0"))+'">'+ESC(x.tone||"中性")+'</span>';
+    return '<tr><td class="rk0">'+(i+1)+'</td>'
+      + '<td><span class="nm">'+ESC(x.name)+'</span></td>'
+      + '<td class="num">'+x.count+'</td>'
+      + '<td class="num">'+(x.author_count||0)+'</td>'
+      + '<td class="num">'+tone+'</td>'
+      + '<td class="num '+dcls+'">'+d+'</td></tr>';
+  }).join("") : '<tr><td colspan="6" style="color:var(--ink4)">本期无数据</td></tr>';
+
   /* ETF 资金流 */
   const etf = ref.etf||{};
   $("#etfSrc").innerHTML =
@@ -596,13 +670,19 @@ function renderReference(d){
   $("#dySrc").innerHTML =
       '<span class="chip '+(dy.ok?"ok":"bad")+'">'+(dy.ok?("在榜 "+((dy.items||[]).length)+" 条 / 全榜 "+(dy.total_board||0)):"不可用")+'</span>'
     + (dy.note? '<span class="chip line">'+ESC(dy.note)+'</span>' : '');
-  const ditems = dy.items||[];
+  const wbb = ref.weibo_breakout||{};
+  const ditems = (dy.items||[]).map(function(x){ x._src="抖音"; return x; })
+    .concat((wbb.items||[]).map(function(x){ x._src="微博"; return x; }));
+  $("#dySrc").innerHTML =
+      '<span class="chip '+(dy.ok?"ok":"bad")+'">抖音 '+(dy.total_board||0)+' 条 / 命中 '+((dy.items||[]).length)+'</span>'
+    + '<span class="chip '+(wbb.ok?"ok":"bad")+'">微博热搜 '+(wbb.total||0)+' 条 / 命中 '+((wbb.items||[]).length)+'</span>';
   $("#dyList").innerHTML = ditems.length ? ditems.map(function(x){
     const assets = (x.assets&&x.assets.length) ? '<span class="tagx">'+x.assets.map(ESC).join("/")+'</span>' : '';
+    const src = '<span class="chip line" style="font-size:10px">'+x._src+'</span>';
+    const hv = x.hot_value ? ('<span class="hv">'+Math.round(x.hot_value/10000)+' 万</span>') : '<span class="hv">#'+x.rank+'</span>';
     return '<div class="it"><span class="rk '+(x.kind==="market"?"mkt":"")+'">#'+x.rank+'</span>'
-      + '<span class="w">'+ESC(x.word)+assets+'</span>'
-      + '<span class="hv">'+Math.round((x.hot_value||0)/10000)+' 万</span></div>';
-  }).join("") : '<div class="hint">今日热榜无财经/资产条目（稀疏信号，属正常）</div>';
+      + '<span class="w">'+ESC(x.word)+assets+'</span>'+src+hv+'</div>';
+  }).join("") : '<div class="hint">今日两榜均无财经/资产条目（稀疏信号，属正常）</div>';
 
   const stocks = ref.stocks||[];
   $("#popBody").innerHTML = stocks.length ? stocks.map(function(x,i){
@@ -698,7 +778,8 @@ function renderEvents(d){
             + '<td class="num">'+(b.days||1)+' 天</td></tr>';
         }).join("") + '</tbody></table>'
     : '<div class="hint">暂无出圈事件</div>';
-  html += '<h2 style="margin-top:26px">社媒侧事件 <span class="n">小红书车道，已放弃</span></h2>';
+  html += '<div class="hint" style="margin-top:18px">微博讨论日快照从 2026-12-01 起累积，'
+    + '满 7 天后接入「讨论量骤增」事件规则；当前事件库只收出圈类（抖音 + 微博热搜）。</div>';
   $("#events").innerHTML = html;
   return;
 }
