@@ -82,12 +82,21 @@ def _pace(cfg):
     time.sleep(float(((cfg.get("lanes", {}).get("reference", {}).get("llm") or {}).get("interval_s", 0.9))))
 
 
+_CHAIN = {}
+
+
 def _chain(cfg):
+    """全进程复用同一个 LLMChain —— 这样 LLMChain.report() 才能汇总当日全部调用"""
+    key = id(cfg)
+    if key in _CHAIN:
+        return _CHAIN[key]
     try:
         ch = LLMChain(cfg, "extract")
-        return ch if ch.available else None
+        ch = ch if ch.available else None
     except Exception:
-        return None
+        ch = None
+    _CHAIN[key] = ch
+    return ch
 
 
 def _items_text(samples, limit=8):
@@ -121,7 +130,7 @@ def summarize_assets(cfg, news, date, top=10):
         user = SUM_TPL.format(name=r["name"], n=r["count"], items=_items_text(r.get("samples") or []))
         _pace(cfg)
         try:
-            txt, used = ch.chat(SUM_SYS, user, max_tokens=500)
+            txt, used = ch.chat(SUM_SYS, user, max_tokens=500, tag="摘要·%s" % r["name"])
             obj = parse_json(txt, expect="object")
             pts = [str(x)[:30] for x in (obj.get("points") or []) if str(x).strip()][:3]
             if not pts:
@@ -165,7 +174,7 @@ def daily_line(cfg, concepts, etf, news, date):
     for attempt in (1, 2):
         _pace(cfg)
         try:
-            txt, used = ch.chat(LINE_SYS, user, max_tokens=120)
+            txt, used = ch.chat(LINE_SYS, user, max_tokens=120, tag="今日主线")
             line = (txt or "").strip().strip('"').replace("\n", " ")[:80]
             if not line:
                 raise ValueError("空输出")
@@ -196,7 +205,8 @@ def filter_breakouts(cfg, items, batch=20):
         lines = "\n".join("%d. %s" % (j + 1, x["word"]) for j, x in enumerate(chunk))
         _pace(cfg)
         try:
-            txt, _ = ch.chat(FILTER_SYS, FILTER_TPL.format(items=lines), max_tokens=400)
+            txt, _ = ch.chat(FILTER_SYS, FILTER_TPL.format(items=lines), max_tokens=400,
+                             tag="出圈过滤 批%d" % (i // batch + 1))
             arr = parse_json(txt, expect="array")
             flags = {int(x["i"]): bool(x.get("fin")) for x in arr if isinstance(x, dict) and "i" in x}
             for j, x in enumerate(chunk, 1):
@@ -246,7 +256,8 @@ def extract_themes(cfg, news, weibo_texts, date, n=6):
     ask = min(int(n) + 2, 8)
     _pace(cfg)
     try:
-        txt, used = ch.chat(THEME_SYS, THEME_TPL.format(lines=lines, n=ask), max_tokens=1700)
+        txt, used = ch.chat(THEME_SYS, THEME_TPL.format(lines=lines, n=ask),
+                            max_tokens=1700, tag="今日主题")
         obj = parse_json(txt, expect="object")
         raw = obj.get("themes") or []
     except Exception as e:
