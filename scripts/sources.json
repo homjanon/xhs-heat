@@ -820,12 +820,12 @@
             "note": "第二档：额度独立"
           },
           {
-            "name": "SenseNova deepseek-flash",
+            "name": "SenseNova 6.8-flash-lite",
             "api_url": "https://token.sensenova.cn/v1/chat/completions",
             "api_key_env": "SENSENOVA_API_KEY",
-            "model": "deepseek-flash",
-            "note": "末位（实测该 key RPM 极紧，每批首调常 429，不适合主力）",
-            "reasoning_effort_low": true
+            "model": "sensenova-6.8-flash-lite",
+            "note": "末位兜底（2026-12-02 换模型）：原 deepseek-flash 该 key 恒 429（RPM 被限死），换同平台 6.8-flash-lite 后正常；必须 thinking:disabled，否则思维链写进 content 并吃光 max_tokens",
+            "thinking_disabled": true
           }
         ]
       },
