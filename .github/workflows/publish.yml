@@ -1,9 +1,9 @@
 name: publish
 
 # 触发方式（刻意不用 GitHub schedule：实测延迟可达 2h48m，且与手动触发并存会双跑）：
-#   1) Cloudflare Worker qdii-dispatch 心跳 → workflow_dispatch（collect=yes）→ 采集 + 处理 + 发布
-#   2) 手动补跑：collect=no 走现有 inbox；collect=yes 重新采集
-#   3) push inbox/** → 只处理不采集（比如本地导入了数据）
+#   1) Cloudflare Worker qdii-dispatch 心跳 → workflow_dispatch（mode=reference-only, collect=skip）
+#   2) 手动补跑：gh workflow run publish.yml -f mode=reference-only -f collect=skip
+#   3) push inbox/** → 只处理不采集（小红书已放弃，仅保留给本地导入的历史数据）
 on:
   push:
     paths:
@@ -16,15 +16,15 @@ on:
       mode:
         description: "运行模式"
         required: false
-        default: "auto"
+        default: "reference-only"
         type: choice
-        options: [auto, no-llm, reference-only]
+        options: [reference-only, auto, no-llm]
       collect:
-        description: "是否先跑小红书采集（run=采集，skip=只处理已有 inbox）"
+        description: "已废弃（小红书采集已移除）。保留此参数只为兼容 Worker 的 dispatch 参数，传什么都忽略"
         required: false
-        default: "run"
+        default: "skip"
         type: choice
-        options: ["run", "skip"]
+        options: ["skip", "run"]
 
 permissions:
   contents: write
@@ -53,32 +53,6 @@ jobs:
 
       - name: Smoke test（配置/词典/prompt 守门，不联网）
         run: python scripts/smoke_test.py
-
-      - name: 小红书采集（云端，cookie 失效会在这里报出来）
-        id: collect
-        if: github.event_name == 'workflow_dispatch' && inputs.collect != 'skip' && inputs.mode != 'reference-only'
-        continue-on-error: true
-        env:
-          XHS_COOKIE: ${{ secrets.XHS_COOKIE }}
-        run: |
-          set -o pipefail
-          python scripts/fetch_xhs.py --date "${{ inputs.date }}" 2>&1 | tee /tmp/collect.log
-          code=${PIPESTATUS[0]}
-          echo "collect_exit=$code" >> $GITHUB_OUTPUT
-          exit $code
-
-      - name: 采集结果检查（失败必须显式告警，不许静默）
-        if: github.event_name == 'workflow_dispatch' && inputs.collect != 'skip' && inputs.mode != 'reference-only'
-        run: |
-          CODE="${{ steps.collect.outputs.collect_exit }}"
-          echo "collect_exit=$CODE"
-          if [ "$CODE" = "3" ]; then
-            echo "::warning title=cookie 失效::XHS_COOKIE 已过期或非登录态，本地跑 scripts/get_xhs_cookie.py 重新扫码后更新 Secret"
-          elif [ "$CODE" = "4" ]; then
-            echo "::warning title=风控冷却::本轮连续 461，已跳过采集（看板将输出 stale 版）"
-          elif [ "$CODE" = "2" ]; then
-            echo "::notice title=部分成功::有失败关键词，详见 docs/data/reports/collect_*.json"
-          fi
 
       - name: 处理并发布
         env:
@@ -124,6 +98,11 @@ jobs:
           {
             echo "### 本轮结果"
             echo ""
-            echo "- 采集退出码：${{ steps.collect.outputs.collect_exit }}"
+            if [ -f /tmp/llm_usage.txt ]; then
+              echo "#### LLM 用量"
+              echo '```'
+              cat /tmp/llm_usage.txt
+              echo '```'
+            fi
             ls -lh docs/latest.json docs/data/events.json 2>/dev/null || true
           } >> $GITHUB_STEP_SUMMARY
