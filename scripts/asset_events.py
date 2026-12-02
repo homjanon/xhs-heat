@@ -56,8 +56,11 @@ def detect(ref, date, cfg):
     r2 = ecfg.get("asset_rules", {}).get("weibo_surge", {}) or {}
     r3 = ecfg.get("asset_rules", {}).get("important_cluster", {}) or {}
 
-    news = {x["id"]: x for x in ((ref.get("news") or {}).get("by_asset") or [])}
-    weibo = {x["id"]: x for x in ((ref.get("weibo") or {}).get("by_asset") or [])}
+    # 用完整列表，不能只看展示用的前 12 个，否则排 13 名的资产永远不发事件
+    nblk = ref.get("news") or {}
+    wblk = ref.get("weibo") or {}
+    news = {x["id"]: x for x in (nblk.get("by_asset_all") or nblk.get("by_asset") or [])}
+    weibo = {x["id"]: x for x in (wblk.get("by_asset") or [])}
     wavg = _weibo_history(date, days=int(r2.get("baseline_days", 7)))
 
     from asset_dict import BROAD_IDS
