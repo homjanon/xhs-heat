@@ -488,6 +488,8 @@ footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);font-si
 const $  = (s, r=document) => r.querySelector(s);
 const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
 const ESC = (s) => String(s==null?"":s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+// RSS 里偶发 &amp;（财联社曾因此整页「出错了」）；数据层已修，这里再兜一层
+const HREF = (u) => ESC(String(u==null?"":u).replace(/&amp;/g,"&"));
 const INTENTS = ["学","买","晒","愁","广"];
 const LANE = {double_hot:"双热", xhs_only_hot:"独热", reference_only_hot:"对照热", xhs_hot_ref_weak:"参照弱", insufficient:"参照不足"};
 const ARROW = {up:"▲", down:"▼", flat:"─", new:"▲"};
