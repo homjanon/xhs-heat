@@ -26,6 +26,52 @@ class Degraded(Exception):
 
 
 class LLMChain:
+    # 类级用量统计：同一进程内多个实例共享，跑完能打一张「谁被用了多少次」的表
+    STATS = {}
+    ORDER = []
+
+    @classmethod
+    def _stat(cls, name):
+        if name not in cls.STATS:
+            cls.STATS[name] = {"ok": 0, "fail": 0, "rl": 0, "perm": 0, "ms": 0}
+            cls.ORDER.append(name)
+        return cls.STATS[name]
+
+    @classmethod
+    def describe(cls, cfg):
+        """开跑前打一遍链上各档的可用性（Key 有没有配）"""
+        lines = []
+        for m in (cfg["llm"]["chains"].get("extract", {}).get("models") or []):
+            env = m.get("api_key_env", "")
+            ok = bool(os.environ.get(env, "").strip())
+            lines.append("  %s %-24s %s" % ("✅" if ok else "⛔", m.get("name", "?"),
+                                            "已配置" if ok else "未配置 %s" % env))
+        return lines
+
+    @classmethod
+    def report(cls):
+        """跑完后打用量。日志里一眼能看出「这次用的哪家、用了几次、失败几次」"""
+        if not cls.ORDER:
+            return ["  （本轮没有调用 LLM）"]
+        lines = []
+        for name in cls.ORDER:
+            s = cls.STATS.get(name) or {}
+            total = s.get("ok", 0) + s.get("fail", 0)
+            if not total and not s.get("rl") and not s.get("perm"):
+                lines.append("  %-24s 未调用" % name)
+                continue
+            parts = ["成功 %d" % s.get("ok", 0)]
+            if s.get("fail"):
+                parts.append("失败 %d" % s["fail"])
+            if s.get("rl"):
+                parts.append("429×%d" % s["rl"])
+            if s.get("perm"):
+                parts.append("不可用×%d" % s["perm"])
+            avg = (s["ms"] / s["ok"] / 1000.0) if s.get("ok") else 0
+            lines.append("  %-24s %s%s" % (name, " / ".join(parts),
+                                           (" · 均 %.1fs" % avg) if avg else ""))
+        return lines
+
     def __init__(self, cfg, chain="extract"):
         self.cfg = cfg
         self.limits = cfg["llm"]["limits"]
@@ -47,6 +93,7 @@ class LLMChain:
                 "cool_until": 0.0,        # 429 只冷却一阵，不是永久拉黑
                 "fail_streak": 0,          # 连续瞬时失败次数
             })
+            LLMChain._stat(m.get("name", m.get("model", "?")))   # 先登记，未调用也要出现在报表里
         self.calls = 0
         self.errors = []
         self.used = []
@@ -66,8 +113,12 @@ class LLMChain:
                 for b in self.backends]
 
     # ------------------------------------------------------------------
-    def chat(self, system, user, max_tokens=4000):
-        """按链逐档降级调用，返回 (text, backend_name)。全失败抛 Degraded。"""
+    def chat(self, system, user, max_tokens=4000, tag=""):
+        """按链逐档降级调用，返回 (text, backend_name)。全失败抛 Degraded。
+
+        tag 会打在成功日志里（如「摘要·半导体」），配合 LLMChain.report()
+        就能在 Actions 日志里看清「这次到底用的哪家模型、干的是哪件事」。
+        """
         if not self.available:
             raise Degraded("无可用模型（未配置任何 API Key）")
         last_err = ""
@@ -78,6 +129,7 @@ class LLMChain:
             if b.get("cool_until", 0) > now:
                 last_err = "%s 冷却中（429）" % b["name"]
                 continue
+            t0 = time.time()
             try:
                 text = self._call_one(b, system, user, max_tokens)
                 if text and text.strip():
@@ -85,20 +137,29 @@ class LLMChain:
                     self.calls += 1
                     if b["name"] not in self.used:
                         self.used.append(b["name"])
+                    dt = time.time() - t0
+                    st = LLMChain._stat(b["name"])
+                    st["ok"] += 1
+                    st["ms"] += int(dt * 1000)
+                    log("    🤖 %-22s %4.1fs  %s" % (b["name"], dt, tag or "调用"))
                     return text, b["name"]
                 last_err = "%s 返回空" % b["name"]
+                LLMChain._stat(b["name"])["fail"] += 1
             except _Permanent as e:
+                LLMChain._stat(b["name"])["perm"] += 1
                 b["blocked"] = True
                 b["blocked_reason"] = str(e)
                 last_err = str(e)
                 log("    🚫 %s" % e)
             except _RateLimited as e:
+                LLMChain._stat(b["name"])["rl"] += 1
                 # 429 是 RPM 限流：冷却 60s 后允许重试，不整轮拉黑
                 b["cool_until"] = time.time() + self.cooldown_s
                 b["blocked_reason"] = "429 冷却 %ds" % self.cooldown_s
                 last_err = str(e)
                 log("    ⛔ %s 429，冷却 %ds（后续批次可重试）" % (b["name"], self.cooldown_s))
             except Exception as e:                      # 瞬时错误：换下一档
+                LLMChain._stat(b["name"])["fail"] += 1
                 last_err = "%s: %s" % (b["name"], e)
                 b["fail_streak"] = int(b.get("fail_streak") or 0) + 1
                 if b["fail_streak"] >= int(self.limits.get("max_fail_streak", 3)):
