@@ -98,6 +98,10 @@ RULES = {
 # 消费类资产：不计入投资热度，只在报告中单列
 NON_INVESTABLE = {"GOLD_JEWELRY"}
 
+# 泛指类资产：一条消息里出现「A股」「美股」几乎必然，不能拿它当主题。
+# 单归属时按 0.25 权重打折，确保具体板块优先；展示层也不把它当主资产。
+BROAD_IDS = {"CN_BROAD_A", "US_BROAD"}
+
 
 class AssetDict:
     def __init__(self, dict_path=DEFAULT_DICT_PATH):
@@ -147,6 +151,34 @@ class AssetDict:
         return a.get("name") or asset_id
 
     # ------------------------------------------------------------------
+    def pick_primary(self, text, title=""):
+        """一条消息只归一个资产（2026-12-02）。
+
+        为什么需要：旧的 match() 返回全部命中，一篇宏观研报会同时算给
+        A股大盘/创业板/科创50/存款/债基，导致「永远是那几个词」且计数虚高。
+
+        打分 = (别名长度-1) × 出现次数 × 置信度；出现在标题里 ×1.6；泛指类 ×0.25。
+        返回 (asset_id 或 None, 得分, 候选数)。
+        """
+        t = text or ""
+        m = self.match(t)
+        cands = [x for x in m["matched"] if self.is_investable(x["id"])]
+        if not cands:
+            return None, 0.0, 0
+        best, best_score = None, 0.0
+        for x in cands:
+            alias = x.get("alias") or ""
+            if not alias:
+                continue
+            score = max(len(alias) - 1, 1) * (t.count(alias) or 1) * float(x.get("conf") or 0.9)
+            if title and alias in title:
+                score *= 1.6
+            if x["id"] in BROAD_IDS:
+                score *= 0.25
+            if score > best_score:
+                best, best_score = x["id"], score
+        return best, best_score, len(cands)
+
     def match(self, text):
         """
         返回:
