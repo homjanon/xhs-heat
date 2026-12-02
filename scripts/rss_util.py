@@ -8,6 +8,7 @@ RSSHub 多实例取件（带「上次可用实例」记忆，减少无效重试�
   6 个实例轮换 + 记住上次成功的实例，能把平均耗时压到 1 次尝试。
 """
 
+import html
 import re
 import sys
 import os
@@ -48,7 +49,9 @@ def parse_rss(xml_text, with_time=False):
     for raw in re.findall(r"<item>(.*?)</item>", xml_text, re.S):
         title = strip_html(_tag(raw, "title"))
         desc = strip_html(_tag(raw, "description"))
-        link = _tag(raw, "link")
+        # ⚠️ 必须反转义：财联社的 <link> 里是 `?os=web&amp;sv=8.7.9`，不转义的话
+        # 服务器会把整串当成一个参数，打开就是「出错了」页（2026-12-02 实测：2301B 错误页 vs 77KB 正常页）
+        link = html.unescape(_tag(raw, "link") or "").strip()
         creator = strip_html(_tag(raw, "dc:creator") or _tag(raw, "author"))
         pub = _tag(raw, "pubDate")
         item = {
