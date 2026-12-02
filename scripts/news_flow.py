@@ -196,6 +196,10 @@ def build(cfg, adict, date=None, limit_feeds=None):
         a["sources"] = sorted(a["sources"])
         rows.append(a)
     rows.sort(key=lambda x: (-x["count"], -x["inst_count"]))
+    from asset_dict import BROAD_IDS
+
+    broad = [r["name"] for r in rows if r["id"] in BROAD_IDS]
+    rows = [r for r in rows if r["id"] not in BROAD_IDS]
 
     # 快照 + 环比
     write_json(os.path.join(SNAP_DIR, "%s.json" % date),
@@ -219,6 +223,7 @@ def build(cfg, adict, date=None, limit_feeds=None):
         "by_asset": rows[:12],
         "by_asset_all": rows,
         "pool": pool[:120],
+        "broad_excluded": broad[:6],
         "dropped_old": dropped_old,
         "dropped_unattributed": dropped_unattr,
         "feeds": feed_stat,
