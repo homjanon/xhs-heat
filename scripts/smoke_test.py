@@ -18,6 +18,7 @@ xhs-heat · smoke_test.py
 
 import io
 import json
+import re
 import os
 import sys
 
@@ -82,6 +83,25 @@ def main():
     configured = {r["rule"] for r in cfg["events"]["entry_rules"]}
     check("事件规则全部已实现", configured <= implemented,
           "未实现：" + ",".join(sorted(configured - implemented)) if configured - implemented else "")
+
+    # 3.2 页面脚本自检：调用了的辅助函数必须有定义
+    # （2026-12-02 事故：加了 HREF() 调用但定义没插进去，node --check 只查语法不查未定义，
+    #   线上整页 ReferenceError 变空白。这里做一次「用到的必须有定义」的粗检。）
+    html_path = os.path.join(DOCS, "index.html")
+    html = io.open(html_path, encoding="utf-8").read()
+    script = re.findall(r"<script>(.*?)</script>", html, re.S)
+    js = script[-1] if script else ""
+    helpers = ["ESC", "HREF", "$", "$$", "dlist", "_dlistRows", "renderEvents", "renderBoard"]
+    missing = []
+    for fn in helpers:
+        used = re.search(r"(?<![\w$.])" + re.escape(fn) + r"\s*\(", js)
+        if not used:
+            continue
+        defined = (("function %s(" % fn) in js) or ("const %s" % fn) in js or ("let %s" % fn) in js
+        if not defined:
+            missing.append(fn)
+    check("页面辅助函数都有定义", not missing, "缺定义：%s" % "、".join(missing) if missing else "")
+    check("页面脚本非空", len(js) > 3000, "%d 字符" % len(js))
 
     # 3.1 参考车道新增项（微博 / 消息面 / RSSHub 实例）
     ref = cfg["lanes"]["reference"]
