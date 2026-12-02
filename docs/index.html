@@ -563,7 +563,10 @@ function render(){
   renderEvents(d);
   $("#methodMeta").textContent = "本期口径：" + (cal.note||"") + "｜时间窗 " + (cal.window_days||1) + " 天";
   $("#footNote").textContent = d.disclaimer || "";
-  $("#footBuild").textContent = "生成于 " + (d.generated_at||"").replace("T"," ");
+  // 生成时间统一按北京时间显示，不带 +08:00（2026-12-02 polo）
+  const ga = (d.generated_at||"").replace("T"," ");
+  const gClean = ga.replace(/([+-]\d{2}:?\d{2}|Z)$/,"").slice(0,19);
+  $("#footBuild").textContent = gClean ? ("生成于 " + gClean + " · 北京时间") : "";
 }
 
 function renderBoard(d){
