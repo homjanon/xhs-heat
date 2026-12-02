@@ -26,6 +26,7 @@ if HERE not in sys.path:
 from common import DATA_DIR, log, now_cn, read_json, write_json  # noqa: E402
 
 EVENTS_PATH = os.path.join(DATA_DIR, "events.json")
+CALIBER = "single_v2"   # 单归属口径；口径不同的历史事件不再混在一起展示
 WEIBO_DIR = os.path.join(DATA_DIR, "weibo")
 
 
@@ -37,6 +38,8 @@ def _weibo_history(date, days=7):
     files = [f[:-5] for f in os.listdir(WEIBO_DIR) if f.endswith(".json") and f[:-5] < date]
     for d in sorted(files)[-days:]:
         obj = read_json(os.path.join(WEIBO_DIR, d + ".json")) or {}
+        if obj.get("caliber") != "single_v2":      # 口径不同不能当基线
+            continue
         for aid, v in (obj.get("by_asset") or {}).items():
             acc.setdefault(aid, []).append(float(v.get("count") or 0))
     return {k: (sum(v) / len(v)) for k, v in acc.items() if v}
@@ -57,8 +60,10 @@ def detect(ref, date, cfg):
     weibo = {x["id"]: x for x in ((ref.get("weibo") or {}).get("by_asset") or [])}
     wavg = _weibo_history(date, days=int(r2.get("baseline_days", 7)))
 
+    from asset_dict import BROAD_IDS
+
     out = []
-    for aid in set(news) | set(weibo):
+    for aid in (set(news) | set(weibo)) - BROAD_IDS:
         n = news.get(aid) or {}
         w = weibo.get(aid) or {}
         rules, facts = [], []
@@ -66,9 +71,10 @@ def detect(ref, date, cfg):
         cnt = int(n.get("count") or 0)
         inst = int(n.get("inst_count") or 0)
         delta = n.get("delta")
-        if cnt >= int(r1.get("min_count", 8)) and inst >= int(r1.get("min_inst", 8)):
+        if cnt >= int(r1.get("min_count", 6)) and inst >= int(r1.get("min_inst", 3)):
             if delta is None:
-                if cnt >= int(r1.get("cold_start_count", 15)):
+                # 没有可比值（口径切换/首日）时，用条数下限兜底，避免事件库整天空着
+                if cnt >= int(r1.get("cold_start_count", 6)):
                     rules.append("消息面突增")
                     facts.append("%d 条报道 / %d 家机构" % (cnt, inst))
             elif delta >= float(r1.get("min_delta_pct", 50)):
@@ -77,9 +83,15 @@ def detect(ref, date, cfg):
 
         wc = int(w.get("count") or 0)
         avg = wavg.get(aid)
-        if wc >= int(r2.get("min_count", 8)) and avg and wc >= float(r2.get("ratio", 2.0)) * avg:
-            rules.append("讨论骤增")
-            facts.append("微博 %d 条（近 7 日均 %.1f）" % (wc, avg))
+        if wc >= int(r2.get("min_count", 8)):
+            if avg and wc >= float(r2.get("ratio", 2.0)) * avg:
+                rules.append("讨论骤增")
+                facts.append("微博 %d 条（近 7 日均 %.1f）" % (wc, avg))
+            elif avg is None and wc >= int(r2.get("cold_start_count", 10)):
+                # 基线还没建立（单归属口径从 12-02 起算），只能按绝对条数判定，
+                # 用「讨论活跃」而不是「骤增」，避免把「没有基线」说成「翻倍」
+                rules.append("讨论活跃")
+                facts.append("微博 %d 条（基线建立中）" % wc)
 
         imp = int(n.get("important") or 0)
         if imp >= int(r3.get("min_important", 3)):
@@ -90,7 +102,7 @@ def detect(ref, date, cfg):
             continue
         name = n.get("name") or w.get("name") or aid
         out.append({
-            "date": date, "asset_id": aid, "asset": name,
+            "date": date, "caliber": CALIBER, "asset_id": aid, "asset": name,
             "rules": rules, "facts": facts,
             "stats": {"news": cnt, "insts": inst, "weibo": wc,
                       "important": imp, "news_delta": delta},
@@ -137,7 +149,8 @@ def update(ref, date, cfg, keep=200):
 
     store = read_json(EVENTS_PATH, default={"version": 4, "events": [], "breakouts": [],
                                             "asset_events": []}) or {}
-    kept = [x for x in (store.get("asset_events") or []) if x.get("date") != date]
+    kept = [x for x in (store.get("asset_events") or [])
+            if x.get("date") != date and x.get("caliber") == CALIBER]
     kept.extend(events)
     kept.sort(key=lambda x: x.get("date") or "", reverse=True)
     store["asset_events"] = kept[:keep]
