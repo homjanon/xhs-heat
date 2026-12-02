@@ -26,6 +26,7 @@ import rss_util  # noqa: E402
 from common import DATA_DIR, log, now_cn, write_json  # noqa: E402
 
 SNAP_DIR = os.path.join(DATA_DIR, "weibo")
+CALIBER = "single_v2"      # 单归属 + 指纹去重；口径变了不参与基线
 
 # 财经信号词：用于热搜里挑出财经条目（热搜没有资产标签）
 # 只用「强财经词」：单字（股/跌/涨/价/车）会把「沙溢一股老人味」这种误收进来
@@ -34,6 +35,19 @@ FIN_WORDS = ["A股", "港股", "美股", "股市", "个股", "板块", "基金",
              "关税", "涨停", "跌停", "楼市", "房价", "金价", "黄金", "白银", "原油",
              "比特币", "以太坊", "GDP", "CPI", "PMI", "通胀", "半导体", "芯片", "算力",
              "新能源", "光伏", "储能", "军工", "创新药", "稀土", "解禁", "IPO", "降税"]
+
+
+# 广告/营销：微博搜索里混着大量「厂家推荐」「供应商评估」，会污染半导体/PCB 这类词
+AD_RE = re.compile(r"(厂家推荐|厂家直销|供应商评估|批发|代工|来图定制|报价单|多少钱一|"
+                   r"招代理|加微信|加微|私信我|包邮|限时优惠|促销|招聘|诚聘|课程报名|"
+                   r"开户返佣|免费领取|扫码进群|干货资料)")
+
+# 近重复：同一条内容被多个号搬运，用正文前 24 个字符做指纹
+FP_LEN = 24
+
+
+def _fingerprint(text):
+    return re.sub(r"[^\u4e00-\u9fa5A-Za-z0-9]", "", text or "")[:FP_LEN]
 
 
 def _author_of(item):
@@ -104,7 +118,8 @@ def build(cfg, adict, date=None, limit_keywords=None):
     neg = wcfg.get("neg_words") or []
     gap = float(wcfg.get("interval_s", 1.2))
 
-    seen, notes, fail = set(), [], []
+    seen, fps, notes, fail = set(), set(), [], []
+    dropped = {"dup_link": 0, "dup_text": 0, "ad": 0, "unattributed": 0}
     per_kw = {}
     for i, kw in enumerate(keywords, 1):
         res = fetch_keyword(kw, cfg)
@@ -116,59 +131,75 @@ def build(cfg, adict, date=None, limit_keywords=None):
         for it in res["items"]:
             link = it.get("link") or ""
             key = link or (it.get("title") or "")[:40]
-            if key in seen:
+            if key in seen:                       # 同一原帖被多个关键词搜到
+                dropped["dup_link"] += 1
                 continue
             seen.add(key)
+
             text = _body(it)
-            author = _author_of(it)
-            m = adict.match(text)
-            aids = [x["id"] for x in m["matched"] if adict.is_investable(x["id"])]
-            if not aids:
+            if not text or AD_RE.search(text):     # 广告/营销直接丢
+                dropped["ad"] += 1
                 continue
+            fp = _fingerprint(text)
+            if fp and fp in fps:                   # 同内容多号搬运，只留一条
+                dropped["dup_text"] += 1
+                continue
+            if fp:
+                fps.add(fp)
+
+            # 单归属：一条微博只算给最贴切的那个资产（旧实现一条会计入 20+ 资产）
+            aid, _score, _c = adict.pick_primary(text)
+            if not aid:
+                dropped["unattributed"] += 1
+                continue
+
             notes.append({
                 "id": _hash(key),
                 "kw": kw,
-                "text": text[:200],
-                "author": _hash(author),
+                "text": text[:220],
+                "author": _author_of(it),
                 "time": _fmt_time(it.get("pub")),
                 "url": link,
-                "assets": aids,
+                "asset": aid,
                 "tone": _classify(text, pos, neg),
             })
             got += 1
         per_kw[kw] = got
-        log("   [%2d/%d] %-8s %2d 条（命中资产 %d）" % (i, len(keywords), kw, len(res["items"]), got))
+        log("   [%2d/%d] %-8s %2d 条 → 采用 %d" % (i, len(keywords), kw, len(res["items"]), got))
         time.sleep(gap)
 
-    # 按资产聚合
+    # 按资产聚合（每条只进一个资产）
     agg = {}
     for n in notes:
-        for aid in n["assets"]:
-            a = agg.setdefault(aid, {"id": aid, "name": adict.name_of(aid),
-                                     "count": 0, "authors": set(), "pos": 0, "neg": 0,
-                                     "samples": []})
-            a["count"] += 1
-            a["authors"].add(n["author"])
-            if n["tone"] == "偏多":
-                a["pos"] += 1
-            elif n["tone"] == "偏空":
-                a["neg"] += 1
-            a["samples"].append({"text": n["text"][:220], "url": n["url"],
-                                 "time": n["time"], "kw": n["kw"]})
+        aid = n["asset"]
+        a = agg.setdefault(aid, {"id": aid, "name": adict.name_of(aid),
+                                 "count": 0, "authors": set(), "pos": 0, "neg": 0,
+                                 "samples": []})
+        a["count"] += 1
+        a["authors"].add(n["author"])
+        if n["tone"] == "偏多":
+            a["pos"] += 1
+        elif n["tone"] == "偏空":
+            a["neg"] += 1
+        a["samples"].append({"text": n["text"][:220], "url": n["url"],
+                             "time": n["time"], "kw": n["kw"], "author": n["author"]})
 
+    min_count = int(wcfg.get("min_count", 3))
     rows = []
     for a in agg.values():
         a["author_count"] = len(a["authors"])
         a.pop("authors", None)
         a["tone"] = ("偏多" if a["pos"] > a["neg"] else ("偏空" if a["neg"] > a["pos"] else "中性"))
-        a["samples"] = a["samples"][:8]
+        a["samples"] = a["samples"][:4]
         rows.append(a)
     rows.sort(key=lambda x: (-x["count"], -x["author_count"]))
+    tail = [r["name"] for r in rows if r["count"] < min_count]
+    rows = [r for r in rows if r["count"] >= min_count]
 
     # 每日快照（供明日环比用）
     if notes:
         write_json(os.path.join(SNAP_DIR, "%s.json" % date),
-                   {"date": date, "keywords": keywords,
+                   {"date": date, "keywords": keywords, "caliber": CALIBER,
                     "by_asset": {r["id"]: {"count": r["count"], "authors": r["author_count"]}
                                  for r in rows},
                     "notes": len(notes), "fetched_at": now_cn().isoformat(timespec="seconds")},
@@ -180,19 +211,24 @@ def build(cfg, adict, date=None, limit_keywords=None):
     if os.path.exists(p):
         from common import read_json
         prev = read_json(p)
-    prev_map = ((prev or {}).get("by_asset") or {})
+    prev_map = ((prev or {}).get("by_asset") or {}) if (prev or {}).get("caliber") == CALIBER else {}
     for r in rows:
         old = (prev_map.get(r["id"]) or {}).get("count")
         r["prev_count"] = old
         r["delta"] = (r["count"] - old) if isinstance(old, int) else None
 
     matched = sum(1 for n in notes)
-    log("  ✅ 微博讨论：%d 词 → %d 条命中 · 覆盖 %d 个资产 · 失败词 %d"
-        % (len(keywords), matched, len(rows), len(fail)))
+    log("  ✅ 微博讨论：%d 词 → %d 条 → 资产 %d 个（< %d 条的 %d 个进长尾）· 丢弃 重复%d/广告%d/无归属%d"
+        % (len(keywords), matched, len(rows), min_count, len(tail),
+           dropped["dup_link"] + dropped["dup_text"], dropped["ad"], dropped["unattributed"]))
     return {
         "ok": bool(rows) or not fail,
         "keywords": len(keywords),
         "notes": matched,
+        "min_count": min_count,
+        "tail": tail[:10],
+        "dropped": dropped,
+        "texts": [n["text"][:180] for n in notes],
         "by_asset": rows[:12],
         "per_keyword": per_kw,
         "failures": fail,
