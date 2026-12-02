@@ -43,6 +43,7 @@
 | 财联社分类用英文 slug | `watch`/`fund`/`red`/`hk_us` 才能取到；中文（如「看盘」）返回 **503** |
 | RSSHub 实例可用性 | 19 个公共实例实测仅 4 个可用：isrss(1.4s) / slarker(2.0s) / ktachibana(8.6s) / virworks(2.0s)；微博关键词只 isrss 与 ktachibana 支持 |
 | urllib 不能取含中文的路由 | `common.http_get` 对 `/weibo/keyword/半导体` 返回 0，改用 `requests`（自动 URL 编码）→ 200 |
+| RSS 链接必须反转义 | 财联社 `<link>` 是 `?os=web&amp;sv=8.7.9`，不转义则打开「出错了」（2301B 错误页 vs 77KB 正常页）；`rss_util.parse_rss` 已 `html.unescape` |
 
 ## 三、LLM 分工（三档链：Agnes → Gemini → SenseNova）
 
@@ -58,6 +59,29 @@
 降级规则（与 portfolio 同）：429 → 该档冷却 60s 并换下一档；401/403/404/410 → 永久跳过；
 超时/5xx/解析失败 → 换下一档，**连续 3 次失败本轮跳过 10 分钟**；全失败 → 静默降级为原文列表。
 调用间隔 0.9s 防 RPM；结果缓存到 `docs/data/summary/{date}.json`，同日重跑不重复调用。
+
+**日志里怎么看用的哪家**（2026-12-02 加）：
+
+```
+  LLM 链（逐档降级）：
+   ✅ Agnes agnes-3.0-flash    已配置
+   ✅ Gemini 3.5 Flash-Lite    已配置
+   ✅ SenseNova 6.8-flash-lite 已配置
+     🤖 Agnes agnes-3.0-flash   0.9s  今日主题
+     🤖 Agnes agnes-3.0-flash   0.7s  事件标题·创业板
+  === 本轮 LLM 用量 ===
+   Agnes agnes-3.0-flash    成功 8 · 均 0.9s
+   Gemini 3.5 Flash-Lite    未调用
+   SenseNova 6.8-flash-lite 未调用
+```
+同时写进 Actions 的 Job Summary（`/tmp/llm_usage.txt`）。
+
+**三档实测**（2026-12-02）：Agnes 0.9s ✅ / Gemini 0.4s ✅ / SenseNova **原 `deepseek-flash` 恒 429**
+（`RateLimitExceeded.EndpointRPMExceeded`，换 `deepseek-v4-flash` 报「用户组无可用实例」）→
+换同平台 **`sensenova-6.8-flash-lite` + `thinking: disabled`** 后 1.0s ✅。
+⚠️ 6.8 系列**必须关思考**：不关的话思维链写进 `content`、max_tokens 被吃光（实测 finish=length、content 为空）。
+
+诊断命令：`python scripts/check_llm.py`（本地）或 `gh workflow run llm-probe.yml`（云端，逐个实测三档）
 
 回归测试：`python scripts/test_llm_chain.py`（8 项，用假后端做确定性降级验证）
 
@@ -133,6 +157,7 @@ python scripts/probe_sources.py                 # 数据源健康探测
 
 - Worker：`qdii-dispatch`，槽位 **16:10**（错开 douban 16:00 / xiaoxu 16:20 / cmb 16:30）
 - 触发参数：`{ mode: "reference-only", collect: "skip" }`
+  ⚠️ `collect` 已废弃（小红书采集两步已从工作流删除），保留参数只为兼容 Worker 的 dispatch 体，传什么都忽略
 - 手动补跑：`curl "https://qdii-dispatch.homjanon.workers.dev/trigger?repo=xhs-heat&key=<DISPATCH_KEY>"` 期望 204
 
 ## 八、存储与清理
