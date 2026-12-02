@@ -16,6 +16,7 @@ xhs-heat · llm_summary.py
 
 import json
 import os
+import re
 import sys
 import time
 
@@ -54,6 +55,25 @@ FILTER_TPL = """判断下列热搜词条是否与「投资标的（股票/基金
 {items}
 
 只输出 JSON 数组，每项 {{"i":序号,"fin":true/false}}。娱乐、公益、明星八卦、旅游生活一律 false。"""
+
+
+THEME_SYS = ("你是 A 股资讯主编，每天从上百条研报/快讯标题里挑出「今天真正值得看的主题」。"
+             "①主题词必须是可交易的板块/品种/产业链，用市场通用叫法（如「存储芯片」「稀土永磁」「算力租赁」），"
+             "不要自造词（「内存供应」），也不要写“A股”“大盘”“市场”“两市”这类泛称；"
+             "②公司行为（回购/增持/减持/并购/IPO）不算主题，除非整体指向某个板块；"
+             "③必须是多条消息共同指向的，不是单条孤例；④在精不在多；⑤只输出 JSON。")
+
+THEME_TPL = """【今日条目】（编号. 标题）
+{lines}
+
+从中挑出最有信息量的 {n} 个主题，输出 JSON：
+{{"themes":[{{"word":"主题词，≤8字，具体到板块/品种/产业链，如「稀土永磁」「固态电池」「算力租赁」",
+ "alias":["2-4个用于在全网文本里检索的近义词"],
+ "why":"为什么值得看，≤30字，说清「发生了什么变化」，不要复述标题",
+ "n":[支撑该主题的条目编号],
+ "tone":"偏多|偏空|中性"}}]}}
+
+排序：按信息量降序。{n} 个主题之间不要语义重复。不要输出 JSON 以外的任何文字。"""
 
 
 def _pace(cfg):
@@ -192,6 +212,94 @@ def filter_breakouts(cfg, items, batch=20):
     return kept, "ok"
 
 
+def _sig(pool, k=60):
+    import hashlib
+
+    raw = "|".join((x.get("title") or "")[:30] for x in pool[:k]).encode("utf-8")
+    return hashlib.sha1(raw).hexdigest()[:10]
+
+
+def extract_themes(cfg, news, weibo_texts, date, n=6):
+    """今日主题：一次性喂当日标题，返回 6 个主题（带支撑条目、机构数、微博计数）
+
+    与「资产」的分工：资产用于跨日可比（环比/事件），主题用于当日阅读。
+    主题必须具体到板块/品种，A股大盘这类泛称由提示词禁掉。
+    """
+    cache_path = os.path.join(SNAP_DIR, "%s.json" % date)
+    cache = read_json(cache_path, default={}) or {}
+    pool = news.get("pool") or []
+    if not pool:
+        return []
+
+    sig = _sig(pool)
+    if cache.get("themes_sig") == sig and cache.get("themes"):
+        log("  ○ LLM 主题：命中缓存（%d 个）" % len(cache["themes"]))
+        return cache["themes"]
+
+    ch = _chain(cfg)
+    if not ch:
+        return cache.get("themes") or []
+
+    lines = "\n".join("%d. %s" % (p["i"], (p.get("title") or "")[:56]) for p in pool[:110])
+    _pace(cfg)
+    try:
+        txt, used = ch.chat(THEME_SYS, THEME_TPL.format(lines=lines, n=n), max_tokens=1500)
+        obj = parse_json(txt, expect="object")
+        raw = obj.get("themes") or []
+    except Exception as e:
+        log("   ⚠️ 主题提取失败：%s" % str(e)[:70])
+        return cache.get("themes") or []
+
+    by_i = {p["i"]: p for p in pool}
+    themes, seen_word = [], set()
+    for t in raw:
+        word = re.sub(r"\s+", "", str(t.get("word") or ""))[:12]
+        if not word or word in seen_word:
+            continue
+        idx = []
+        for x in (t.get("n") or []):
+            try:
+                i = int(x)
+            except (TypeError, ValueError):
+                continue
+            if i in by_i:
+                idx.append(i)
+        items = [by_i[i] for i in idx]
+        if len(items) < 2:                 # 单条孤例不成主题
+            continue
+        seen_word.add(word)
+        insts = sorted({x["inst"] for x in items if x.get("inst")})
+        alias = [str(a).strip() for a in (t.get("alias") or []) if str(a).strip()][:4]
+        keys = [word] + alias
+        wc = sum(1 for txt2 in (weibo_texts or []) if any(k in txt2 for k in keys))
+        themes.append({
+            "word": word,
+            "alias": alias,
+            "why": str(t.get("why") or "")[:40],
+            "tone": t.get("tone") if t.get("tone") in ("偏多", "偏空", "中性") else "中性",
+            "count": len(items),
+            "inst_count": len(insts),
+            "insts": insts[:4],
+            "sources": sorted({x["src"] for x in items})[:4],
+            "weibo": wc,
+            "assets": sorted({x["asset"] for x in items})[:3],
+            "samples": [{"title": x["title"], "text": x.get("text") or "",
+                         "src": x["src"], "time": x["time"], "url": x["url"],
+                         "inst": x.get("inst") or ""} for x in items[:4]],
+        })
+    themes.sort(key=lambda x: (-x["count"], -x["inst_count"]))
+
+    cache["themes"] = themes
+    cache["themes_sig"] = sig
+    cache["themes_model"] = used
+    cache["date"] = date
+    cache["updated"] = now_cn().isoformat(timespec="seconds")
+    write_json(cache_path, cache, indent=None)
+    log("  ✅ LLM 今日主题：%s"
+        % "、".join("%s(%d条)" % (t["word"], t["count"]) for t in themes[:6]))
+    return themes
+
+
 def enrich(cfg, ref, date, top=10):
     """在主流程里调用：就地补充 AI 摘要 / 主线 / 过滤出圈"""
     lcfg = (cfg.get("lanes", {}).get("reference", {}).get("llm") or {})
@@ -204,6 +312,20 @@ def enrich(cfg, ref, date, top=10):
         if r["id"] in assets:
             r["ai"] = assets[r["id"]]
     news["ai_enabled"] = bool(assets)
+
+    # 今日主题（消息面为主、微博做对照计数）
+    weibo_texts = ((ref.get("weibo") or {}).get("texts") or [])
+    try:
+        ref["themes"] = extract_themes(cfg, news, weibo_texts, date,
+                                       n=int(lcfg.get("themes", 6)))
+    except Exception as e:
+        ref["themes"] = []
+        log("   ⚠️ 主题层跳过：%s" % str(e)[:60])
+
+    # 大字段用完即弃，别写进 latest.json
+    news.pop("pool", None)
+    if "texts" in (ref.get("weibo") or {}):
+        ref["weibo"].pop("texts", None)
 
     ref["ai_line"] = daily_line(cfg, ref.get("concepts"), ref.get("etf") or {}, news, date)
 
