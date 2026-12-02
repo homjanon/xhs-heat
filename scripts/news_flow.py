@@ -71,6 +71,30 @@ def _norm_title(t):
     return t[:40]
 
 
+def clean_body(t, title=""):
+    """研报/快讯的正文里混着 <p> 标签和转义标签，而且开头常重复标题。
+
+    2026-12-02 实测：Readhub 的 description 是 `&lt;p&gt;统计…`，直接展示会露出「·p>」。
+    """
+    import html as _h
+
+    t = re.sub(r"<script.*?</script>", " ", t or "", flags=re.S)
+    t = re.sub(r"<br\s*/?>", " ", t)
+    t = re.sub(r"<[^>]+>", " ", t)
+    t = _h.unescape(t)
+    t = re.sub(r"<[^>]+>", " ", t)          # 转义出来的标签，再剥一次
+    t = re.sub(r"\s+", " ", t).strip()
+
+    # 去掉开头的【标题】重复段（与标题高度重合才去）
+    m = re.match(r"^[【\[]([^】\]]{6,90})[】\]]\s*", t)
+    if m and title:
+        core = re.sub(r"[^\u4e00-\u9fa5A-Za-z0-9]", "", m.group(1))[:12]
+        tcore = re.sub(r"[^\u4e00-\u9fa5A-Za-z0-9]", "", title)[:12]
+        if core and (core == tcore or core[:8] in tcore or tcore[:8] in core):
+            t = t[m.end():]
+    return t.strip()
+
+
 def _institution(title):
     m = INST_RE.match(title or "")
     return m.group(1) if m else ""
@@ -124,7 +148,7 @@ def build(cfg, adict, date=None, limit_feeds=None):
             inst = _institution(title)
             sample = {
                 "title": INST_RE.sub("", title)[:100] or title[:100],
-                "text": re.sub(r"\s+", " ", text or "")[:260],
+                "text": clean_body(text, INST_RE.sub("", title))[:240],
                 "src": f["name"],
                 "kind": f.get("kind", "flash"),
                 "time": _publish_time(it.get("pub")),
