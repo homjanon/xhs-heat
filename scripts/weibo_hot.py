@@ -185,6 +185,8 @@ def build(cfg, adict, date=None, limit_keywords=None):
                              "time": n["time"], "kw": n["kw"], "author": n["author"]})
 
     min_count = int(wcfg.get("min_count", 3))
+    from asset_dict import BROAD_IDS
+
     rows = []
     for a in agg.values():
         a["author_count"] = len(a["authors"])
@@ -193,6 +195,9 @@ def build(cfg, adict, date=None, limit_keywords=None):
         a["samples"] = a["samples"][:4]
         rows.append(a)
     rows.sort(key=lambda x: (-x["count"], -x["author_count"]))
+    # 泛指类（A股大盘/美股泛指）不算「资产」，不进榜——它们几乎天天命中，写进去等于噪声
+    broad = [r["name"] for r in rows if r["id"] in BROAD_IDS]
+    rows = [r for r in rows if r["id"] not in BROAD_IDS]
     tail = [r["name"] for r in rows if r["count"] < min_count]
     rows = [r for r in rows if r["count"] >= min_count]
 
@@ -227,6 +232,7 @@ def build(cfg, adict, date=None, limit_keywords=None):
         "notes": matched,
         "min_count": min_count,
         "tail": tail[:10],
+        "broad_excluded": broad[:6],
         "dropped": dropped,
         "texts": [n["text"][:180] for n in notes],
         "by_asset": rows[:12],
