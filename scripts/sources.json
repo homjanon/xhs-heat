@@ -199,7 +199,9 @@
           "跑路",
           "腰斩",
           "亏麻"
-        ]
+        ],
+        "min_count": 3,
+        "min_count_note": "单归属后 1–2 条的资产噪声太大，榜上只留 ≥3 条，其余进长尾"
       },
       "news": {
         "enabled": true,
@@ -242,13 +244,17 @@
             "kind": "flash"
           }
         ],
-        "dropped": "华尔街见闻(/wallstreetcn/live 100条,命中43%)：与财联社重复度高，按 2026-12-01 决定不接"
+        "dropped": "华尔街见闻(/wallstreetcn/live 100条,命中43%)：与财联社重复度高，按 2026-12-01 决定不接",
+        "date_window_days": 2,
+        "date_window_note": "研报会挂在列表里跨 4 天（实测 11-29~12-02），只保留 T-1 与 T，避免过期内容占榜"
       },
       "llm": {
         "enabled": true,
         "summary_top": 10,
         "filter_breakout": true,
-        "comment": "LLM 只做「批量→人话」：资产摘要(Top10)、今日主线、出圈误判过滤；热度/排名/环比/去重一律走规则"
+        "comment": "LLM 只做「批量→人话」：资产摘要(Top10)、今日主线、出圈误判过滤；热度/排名/环比/去重一律走规则",
+        "themes": 6,
+        "themes_note": "今日主题：当日标题一次性喂 LLM，取 6 个（实测信息量刚好；越往上越泛）"
       }
     }
   },
@@ -985,20 +991,21 @@
     "eviction": "按事件峰值热度降序淘汰",
     "rescore_batch": 30,
     "asset_rules": {
-      "comment": "资产事件规则（2026-12-01 重建）：数据来自消息面与微博，不再依赖小红书热度序列",
+      "comment": "资产事件规则（2026-12-02 重定）：单归属后计数比原来小 3–5 倍，阈值同步下调；泛指类（A股大盘/美股泛指）不再进事件；口径切换时用冷启动兜底，避免整天空库",
       "news_surge": {
-        "min_count": 8,
-        "min_inst": 8,
+        "min_count": 6,
+        "min_inst": 3,
         "min_delta_pct": 50,
-        "cold_start_count": 15
+        "cold_start_count": 6
       },
       "weibo_surge": {
         "min_count": 8,
         "ratio": 2.0,
-        "baseline_days": 7
+        "baseline_days": 7,
+        "cold_start_count": 10
       },
       "important_cluster": {
-        "min_important": 3
+        "min_important": 2
       }
     }
   },
