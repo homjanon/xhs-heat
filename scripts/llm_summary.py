@@ -223,11 +223,14 @@ def filter_breakouts(cfg, items, batch=20):
     return kept, "ok"
 
 
+THEME_CACHE_VER = "v2"      # 2026-12-02：链接反转义修复后必须重算，旧缓存里带 &amp;
+
+
 def _sig(pool, k=60):
     import hashlib
 
     raw = "|".join((x.get("title") or "")[:30] for x in pool[:k]).encode("utf-8")
-    return hashlib.sha1(raw).hexdigest()[:10]
+    return hashlib.sha1((THEME_CACHE_VER + "|").encode("utf-8") + raw).hexdigest()[:10]
 
 
 def extract_themes(cfg, news, weibo_texts, date, n=6):
