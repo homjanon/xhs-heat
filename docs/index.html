@@ -689,7 +689,7 @@ function renderReference(d){
                   "微博 "+t.weibo]
                  .filter(Boolean).join(" · ");
     const items = (t.samples||[]).map(function(x){
-      const href = x.url ? '<a href="'+ESC(x.url)+'" target="_blank" rel="noopener noreferrer">'+ESC(x.title)+'</a>'
+      const href = x.url ? '<a href="'+HREF(x.url)+'" target="_blank" rel="noopener noreferrer">'+ESC(x.title)+'</a>'
                          : ESC(x.title);
       const mt = [x.inst||x.src, x.time].filter(Boolean).join(" · ");
       return '<li>'+href+'<span class="mt">'+ESC(mt)+'</span>'
@@ -887,12 +887,12 @@ function _dlistRows(items, kind){
   return '<ul class="dlist">' + items.map(function(it){
     if(kind === "news"){
       const meta = [it.src, it.time, it.inst].filter(Boolean).join(" · ");
-      const t = it.url ? '<a href="'+ESC(it.url)+'" target="_blank" rel="noopener">'+ESC(it.title)+'</a>' : ESC(it.title);
+      const t = it.url ? '<a href="'+HREF(it.url)+'" target="_blank" rel="noopener">'+ESC(it.title)+'</a>' : ESC(it.title);
       const body = (it.text && it.text !== it.title) ? '<div class="db">'+ESC(it.text)+'</div>' : '';
       return '<li><div class="dt">'+t+'</div>'+body+'<div class="dm">'+ESC(meta)+'</div></li>';
     }
     const meta = [it.time, it.kw ? ("#" + it.kw) : ""].filter(Boolean).join(" · ");
-    const link = it.url ? ' <a href="'+ESC(it.url)+'" target="_blank" rel="noopener">原帖 ↗</a>' : '';
+    const link = it.url ? ' <a href="'+HREF(it.url)+'" target="_blank" rel="noopener">原帖 ↗</a>' : '';
     return '<li><div class="db" style="color:var(--ink2)">'+ESC(it.text)+'</div>'
       + '<div class="dm">'+ESC(meta)+link+'</div></li>';
   }).join("") + '</ul>';
