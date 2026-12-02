@@ -267,13 +267,19 @@ def extract_themes(cfg, news, weibo_texts, date, n=6):
                 continue
             if i in by_i:
                 idx.append(i)
+        alias = [str(a).strip() for a in (t.get("alias") or []) if str(a).strip()][:4]
+        keys = [word] + alias
         items = [by_i[i] for i in idx]
+        # 模型给的支持条目常偏少（实测同一批标题两次跑，条数差 1–2），
+        # 用别名在标题里回捞一次，保证「≥2 条支撑」这条门槛是按事实判的，不是按模型的随手列举
+        if len(items) < 2:
+            extra = [p for p in pool if any(k in (p.get("title") or "") for k in keys)]
+            if len(extra) > len(items):
+                items = extra[:6]
         if len(items) < 2:                 # 单条孤例不成主题
             continue
         seen_word.add(word)
         insts = sorted({x["inst"] for x in items if x.get("inst")})
-        alias = [str(a).strip() for a in (t.get("alias") or []) if str(a).strip()][:4]
-        keys = [word] + alias
         wc = sum(1 for txt2 in (weibo_texts or []) if any(k in txt2 for k in keys))
         themes.append({
             "word": word,
