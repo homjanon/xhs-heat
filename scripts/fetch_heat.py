@@ -15,6 +15,7 @@ xhs-heat · fetch_heat.py
 """
 
 import argparse
+import io
 import os
 import sys
 import time
@@ -522,9 +523,40 @@ def run(args):
     return 0
 
 
+def _llm_banner(cfg):
+    """开跑先把「链上有哪几档、Key 配了没」打出来 —— 日志里一眼能看到"""
+    try:
+        from llm_chain import LLMChain
+        log("  LLM 链（逐档降级）：")
+        for line in LLMChain.describe(cfg):
+            log(line)
+    except Exception as e:
+        log("  ⚠️ LLM 链不可用：%s" % str(e)[:60])
+
+
+def _llm_report():
+    """收尾打用量表，并写一份到临时文件供 GitHub Actions 摘要引用"""
+    try:
+        import tempfile
+
+        from llm_chain import LLMChain
+        lines = LLMChain.report()
+        log("  === 本轮 LLM 用量 ===")
+        for line in lines:
+            log(line)
+        try:
+            path = os.path.join(tempfile.gettempdir(), "llm_usage.txt")
+            io.open(path, "w", encoding="utf-8").write("\n".join(lines) + "\n")
+        except Exception:
+            pass
+    except Exception as e:
+        log("  ⚠️ LLM 用量统计失败：%s" % str(e)[:60])
+
+
 def run_reference_only(cfg, date, args, t0):
     """参考车道独立成榜：小红书不可用时，先让页面有真实内容。"""
     step("参考车道模式 · %s" % date)
+    _llm_banner(cfg)
     adict = AssetDict()
     try:
         ref = reference_lane.build(cfg, adict)
@@ -605,6 +637,7 @@ def run_reference_only(cfg, date, args, t0):
         % (len(stocks), ref.get("both_count", 0), len(concepts), len(ref.get("xueqiu_posts") or [])))
     for c in concepts[:5]:
         log("     · %s（%d 只）" % (c["name"], c["count"]))
+    _llm_report()
     log("✅ 已输出参考车道看板 · 耗时 %.1fs" % (time.time() - t0))
     return 0
 
