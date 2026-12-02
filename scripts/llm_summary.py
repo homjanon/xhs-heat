@@ -241,9 +241,11 @@ def extract_themes(cfg, news, weibo_texts, date, n=6):
         return cache.get("themes") or []
 
     lines = "\n".join("%d. %s" % (p["i"], (p.get("title") or "")[:56]) for p in pool[:110])
+    # 多要 2 个候选：模型给的主题里常有支撑不足 2 条的，会被丢弃，这样最终仍能凑到 6 个
+    ask = min(int(n) + 2, 8)
     _pace(cfg)
     try:
-        txt, used = ch.chat(THEME_SYS, THEME_TPL.format(lines=lines, n=n), max_tokens=1500)
+        txt, used = ch.chat(THEME_SYS, THEME_TPL.format(lines=lines, n=ask), max_tokens=1700)
         obj = parse_json(txt, expect="object")
         raw = obj.get("themes") or []
     except Exception as e:
@@ -288,6 +290,7 @@ def extract_themes(cfg, news, weibo_texts, date, n=6):
                          "inst": x.get("inst") or ""} for x in items[:4]],
         })
     themes.sort(key=lambda x: (-x["count"], -x["inst_count"]))
+    themes = themes[:int(n)]
 
     cache["themes"] = themes
     cache["themes_sig"] = sig
