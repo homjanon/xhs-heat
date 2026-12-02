@@ -495,17 +495,22 @@ function render(){
 
   const st = d.stats || {}, cal = d.caliber || {};
   const isRefMode = d.status === "reference_only";
-  const statusChip = isRefMode ? '<span class="chip warn">仅参考车道</span>'
+  const refd = d.reference || {};
+  // 2026-12-02：小红书放弃后已无「主车道/参考车道」之分，五个车道全量每日运行
+  const statusChip = isRefMode ? '<span class="chip ok">全车道每日更新</span>'
     : d.status === "empty" ? '<span class="chip warn">等待首批数据</span>'
     : (d.stale ? '<span class="chip bad">采集中断·沿用上期</span>'
     : (d.status === "degraded" ? '<span class="chip warn">降级运行</span>' : '<span class="chip ok">正常</span>'));
-  const calChip = isRefMode ? '<span class="chip line">参考车道口径</span>'
+  const calChip = isRefMode ? '<span class="chip line">每日 16:10</span>'
     : (cal.mode === "bootstrap" ? '<span class="chip line">冷启动口径</span>' : '<span class="chip line">滚动分位</span>');
   const ext = cal.extract === "dict+llm" ? "词典+LLM" : "词典模式";
   $("#hMeta").innerHTML = isRefMode
-    ? [statusChip, '<span class="chip line">个股 '+(st.stocks||0)+'</span>',
-       '<span class="chip line">双榜共振 '+(st.both_boards||0)+'</span>',
-       '<span class="chip line">概念 '+(st.assets||0)+'</span>'].join("")
+    ? [statusChip,
+       '<span class="chip line">个股 '+(st.stocks||0)+'</span>',
+       '<span class="chip line">概念 '+(st.assets||0)+'</span>',
+       '<span class="chip line">消息面 '+(((refd.news||{}).items)||0)+' 条</span>',
+       '<span class="chip line">微博 '+(((refd.weibo||{}).notes)||0)+' 条</span>',
+       '<span class="chip line">事件 '+((d.asset_events||[]).length)+'</span>'].join("")
     : [statusChip, calChip,
        '<span class="chip line">抽取：'+ESC(ext)+'</span>',
        '<span class="chip line">有效样本 '+ (st.effective||0) +'</span>',
@@ -513,7 +518,7 @@ function render(){
        '<span class="chip line">资产 ' + (st.assets||0) + '</span>'].join("");
 
   $("#banner").innerHTML = (d.status==="reference_only")
-    ? '<div class="banner">'+ESC(d.stale_note||"本期仅展示参考车道")+'</div>'
+    ? (d.stale ? '<div class="banner bad">'+ESC(d.stale_note||"本期采集中断")+'</div>' : '')
     : (d.stale
       ? '<div class="banner '+(d.status==="empty"?"":"bad")+'">'+ESC(d.stale_note||"今日采集中断，沿用上一期数据")+'</div>'
       : (cal.mode==="bootstrap" ? '<div class="banner">冷启动第 '+(cal.history_days+1)+' 天：历史不足 '+cal.min_days_required+' 天，热度用截面归一、动量取中性。此期间数值仅用于排序，不与日后滚动口径比较。</div>' : ''));
@@ -874,8 +879,9 @@ function renderEvents(d){
             + '<td class="num">'+(b.days||1)+' 天</td></tr>';
         }).join("") + '</tbody></table>'
     : '<div class="hint">暂无出圈事件</div>';
-  html += '<div class="hint" style="margin-top:18px">微博讨论日快照从 2026-12-01 起累积，'
-    + '满 7 天后接入「讨论量骤增」事件规则；当前事件库只收出圈类（抖音 + 微博热搜）。</div>';
+  html += '<div class="hint" style="margin-top:18px">入库门槛：消息面 ≥8 条且 ≥8 家机构（或环比 +50%）／'
+    + '微博 ≥8 条且达近 7 日均值 2 倍／同资产 24h 内财联社加红 ≥3 条。'
+    + '标题由 LLM 补一句人话，事实数字始终来自规则计算。</div>';
   $("#events").innerHTML = html;
   return;
 }
