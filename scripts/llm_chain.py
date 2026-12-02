@@ -87,6 +87,7 @@ class LLMChain:
                 "model": m.get("model"),
                 "key": key,
                 "thinking_off": bool(m.get("thinking_off")),
+                "thinking_disabled": bool(m.get("thinking_disabled")),
                 "reasoning_low": bool(m.get("reasoning_effort_low")),
                 "blocked": not key,        # 无 Key 直接视为不可用
                 "blocked_reason": "" if key else "未配置 %s" % m.get("api_key_env"),
@@ -183,6 +184,10 @@ class LLMChain:
         }
         if b["thinking_off"]:
             payload["chat_template_kwargs"] = {"enable_thinking": False}
+        if b["thinking_disabled"]:
+            # 商汤 6.8 系列：不关思考会把思维链写进 content、并把 max_tokens 全吃掉
+            # （2026-12-02 实测：裸调用 content 为空、finish=length；关掉后 0.6s 返回 "OK"）
+            payload["thinking"] = {"type": "disabled"}
         if b["reasoning_low"]:
             payload["reasoning_effort"] = "low"
 
