@@ -191,6 +191,23 @@ tr.rowopen>td{background:#fbfbf9}
 .pop tbody tr:not(.detail){cursor:pointer}
 .pop tbody tr:not(.detail):hover>td{background:#fcfcfa}
 
+/* ---------- themes ---------- */
+.themes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:4px}
+.theme{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:11px 13px 9px}
+.theme .th{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap}
+.theme .tword{font-size:14.5px;font-weight:600;color:var(--ink)}
+.theme .tmeta{font-size:11.5px;color:var(--ink4);margin-left:auto;white-space:nowrap}
+.theme .twhy{font-size:12.5px;color:var(--ink2);line-height:1.7;margin-top:5px}
+.theme .tmore{font-size:11px;color:var(--accent);margin-top:6px;cursor:pointer;user-select:none}
+.theme .tsamples{margin:7px 0 0;padding:7px 0 0;border-top:1px dashed var(--line2)}
+.theme .tsamples li{list-style:none;font-size:12px;color:var(--ink3);line-height:1.65;
+  padding:5px 0;border-top:1px solid var(--line2)}
+.theme .tsamples li:first-child{border-top:0;padding-top:0}
+.theme .tsamples a{color:var(--ink2);text-decoration:none;font-weight:600}
+.theme .tsamples a:hover{color:var(--accent);text-decoration:underline}
+.theme .tsamples .mt{color:var(--ink4);font-size:11px;margin-left:5px;font-weight:400}
+.theme .tsamples .bd{color:var(--ink3)}
+
 /* ---------- popularity table ---------- */
 .pop{width:100%;border-collapse:collapse;font-size:12.5px;background:var(--card);
   border:1px solid var(--line);border-radius:10px;overflow:hidden}
@@ -331,8 +348,14 @@ footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);font-si
     <tbody id="etfBody"></tbody>
   </table>
 
-  <h2>消息面热度 <span class="n">研报 + 快讯：资产被报道的次数与机构覆盖</span></h2>
+  <h2>今日主题 <span class="n">LLM 从当日上百条标题里挑，最多 6 个 · 在精不在多</span></h2>
+  <div class="srcline" id="themeSrc"></div>
+  <div class="themes" id="themeList"></div>
+
+  <h2>资产明细 <span class="n">每条消息只归一个最贴切的资产，环球泛指不进榜</span>
+    <button class="toggle" id="toggleNews">展开</button></h2>
   <div class="srcline" id="newsSrc"></div>
+  <div id="newsWrap" class="hidden">
   <table class="pop">
     <thead><tr>
       <th style="width:30px">#</th><th>资产</th>
@@ -343,6 +366,7 @@ footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);font-si
     </tr></thead>
     <tbody id="newsBody"></tbody>
   </table>
+  </div>
 
   <h2>微博讨论 <span class="n">散户在说什么：条数、作者数、词面多空</span></h2>
   <div class="srcline" id="wbSrc"></div>
@@ -645,6 +669,47 @@ function renderReference(d){
     $("#mainline").style.display = "none";
   }
 
+  /* 今日主题（LLM 提取，6 个） */
+  const themes = ref.themes||[];
+  const tinst = (ref.news||{}).institutions || 0;
+  $("#themeSrc").innerHTML =
+      (themes.length
+        ? '<span class="chip ok">'+themes.length+' 个主题</span>'
+        : '<span class="chip bad">主题暂缺</span>')
+    + '<span class="chip line">来源：'+(ref.news||{}).items+' 条报道'+(tinst?(' / '+tinst+' 家机构'):'')+'</span>'
+    + ((ref.news||{}).window_days? '<span class="chip line">窗口 '+ref.news.window_days+' 天</span>' : '')
+    + '<span class="chip line">主题按「变化」挑，不是按条数排</span>';
+  $("#themeList").innerHTML = themes.length ? themes.map(function(t,i){
+    const tone = t.tone==="偏多"?"up-pct":(t.tone==="偏空"?"down-pct":"rk0");
+    const meta = [t.count+" 条",
+                  (t.inst_count? t.inst_count+" 机构" : ""),
+                  "微博 "+t.weibo]
+                 .filter(Boolean).join(" · ");
+    const items = (t.samples||[]).map(function(x){
+      const href = x.url ? '<a href="'+ESC(x.url)+'" target="_blank" rel="noopener noreferrer">'+ESC(x.title)+'</a>'
+                         : ESC(x.title);
+      const mt = [x.inst||x.src, x.time].filter(Boolean).join(" · ");
+      return '<li>'+href+'<span class="mt">'+ESC(mt)+'</span>'
+        + (x.text? '<div class="bd">'+ESC(x.text)+'</div>' : '')+'</li>';
+    }).join("");
+    return '<div class="theme">'
+      + '<div class="th"><span class="tword">'+ESC(t.word)+'</span>'
+      + '<span class="'+tone+'" style="font-size:11.5px">'+ESC(t.tone||"")+'</span>'
+      + '<span class="tmeta">'+ESC(meta)+'</span></div>'
+      + '<div class="twhy">'+ESC(t.why)+'</div>'
+      + '<ul class="tsamples hidden">'+items+'</ul>'
+      + ((t.samples||[]).length ? '<div class="tmore">展开 '+t.samples.length+' 条原文</div>' : '')
+      + '</div>';
+  }).join("") : '<div class="hint">今日主题未生成（LLM 不可用时会回落到下方资产明细）</div>';
+
+  $$("#themeList .tmore").forEach(function(el){
+    el.addEventListener("click", function(){
+      const box = el.parentNode.querySelector(".tsamples");
+      const on = box.classList.toggle("hidden");
+      el.textContent = on ? ("展开 "+box.children.length+" 条原文") : "收起原文";
+    });
+  });
+
   /* 消息面 */
   const news = ref.news||{};
   const nrows = news.by_asset||[];
@@ -653,7 +718,9 @@ function renderReference(d){
       '<span class="chip '+(news.ok?"ok":"bad")+'">'+(news.ok?("去重后 "+news.items+" 条"):"不可用")+'</span>'
     + (news.institutions? '<span class="chip line">机构 '+news.institutions+' 家</span>' : '')
     + (nfail? '<span class="chip bad">失败源 '+nfail+'</span>' : '')
-    + (news.note? '<span class="chip line">'+ESC(news.note)+'</span>' : '');
+    + (news.note? '<span class="chip line">'+ESC(news.note)+'</span>' : '')
+    + (news.dropped_old? '<span class="chip line">剔除过期 '+news.dropped_old+' 条</span>' : '')
+    + (news.dropped_unattributed? '<span class="chip line">无对应资产 '+news.dropped_unattributed+' 条</span>' : '');
   $("#newsBody").innerHTML = nrows.length ? nrows.map(function(x,i){
     const d = (x.delta==null) ? "—" : ((x.delta>0?"+":"")+x.delta);
     const dcls = (x.delta>0) ? "up-pct" : (x.delta<0 ? "down-pct" : "");
@@ -675,7 +742,10 @@ function renderReference(d){
   $("#wbSrc").innerHTML =
       '<span class="chip '+(wb.ok?"ok":"bad")+'">'+(wb.ok?("命中 "+wb.notes+" 条 / "+wb.keywords+" 词"):"不可用")+'</span>'
     + (wb.note? '<span class="chip line">'+ESC(wb.note)+'</span>' : '')
-    + '<span class="chip line">无互动数据，只做条数/作者/词面倾向</span>';
+    + (wb.dropped
+        ? '<span class="chip line">去重 '+((wb.dropped.dup_link||0)+(wb.dropped.dup_text||0))+' 条 · 广告 '+(wb.dropped.ad||0)+'</span>'
+        : '')
+    + '<span class="chip line">一条微博只算给最贴切的资产</span>';
   $("#wbBody").innerHTML = wrows.length ? wrows.map(function(x,i){
     const d = (x.delta==null) ? "—" : ((x.delta>0?"+":"")+x.delta);
     const dcls = (x.delta>0) ? "up-pct" : (x.delta<0 ? "down-pct" : "");
@@ -900,6 +970,13 @@ function renderEventsLegacy(d){
       + '<td style="font-size:12px;color:var(--ink2)">'+ESC((e.entry_reasons||[]).join("；"))+'</td></tr>').join("")
     + '</tbody></table>';
 }
+
+/* 资产明细折叠 */
+$("#toggleNews").addEventListener("click", function(){
+  const w = $("#newsWrap");
+  const hidden = w.classList.toggle("hidden");
+  this.textContent = hidden ? "展开" : "收起";
+});
 
 /* 个股明细折叠 */
 $("#togglePop").addEventListener("click", function(){
