@@ -1,0 +1,40 @@
+name: llm-probe
+
+# 手动诊断：逐个实测 LLM 链上每一档（不参与每日定时，不写产物）
+# 用法：gh workflow run llm-probe.yml
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 安装依赖
+        run: pip install --quiet -r requirements.txt
+
+      - name: 逐个实测三档 LLM
+        env:
+          AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SENSENOVA_API_KEY: ${{ secrets.SENSENOVA_API_KEY }}
+        run: |
+          set -o pipefail
+          python scripts/check_llm.py 2>&1 | tee /tmp/probe.log
+          {
+            echo "### LLM 实测结果"
+            echo '```'
+            cat /tmp/probe.log
+            echo '```'
+          } >> $GITHUB_STEP_SUMMARY
