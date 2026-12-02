@@ -135,7 +135,7 @@ def llm_titles(cfg, events, top=8):
                 "用一句不超过 26 字的中文概括这个事件，不要用「今日」「该资产」开头，直接说结论。"
                 "只输出 JSON：{\"t\":\"...\"}" % (e["asset"], "、".join(e["rules"]), e["title"]))
         try:
-            txt, _ = ch.chat(sys_p, user, max_tokens=120)
+            txt, _ = ch.chat(sys_p, user, max_tokens=120, tag="事件标题·%s" % e["asset"])
             obj = parse_json(txt, expect="object")
             t = str(obj.get("t") or "").strip()[:40]
             if t:
