@@ -527,7 +527,7 @@ function render(){
     : d.status === "empty" ? '<span class="chip warn">等待首批数据</span>'
     : (d.stale ? '<span class="chip bad">采集中断·沿用上期</span>'
     : (d.status === "degraded" ? '<span class="chip warn">降级运行</span>' : '<span class="chip ok">正常</span>'));
-  const calChip = isRefMode ? '<span class="chip line">每日 16:10</span>'
+  const calChip = isRefMode ? '<span class="chip line">每日 20:10</span>'
     : (cal.mode === "bootstrap" ? '<span class="chip line">冷启动口径</span>' : '<span class="chip line">滚动分位</span>');
   const ext = cal.extract === "dict+llm" ? "词典+LLM" : "词典模式";
   $("#hMeta").innerHTML = isRefMode
