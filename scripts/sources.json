@@ -84,7 +84,7 @@
         "qps": 0.5,
         "concurrency": 1,
         "max_pages_per_keyword": 3,
-        "fetch_window": "每日 16:05 Asia/Shanghai（与 douban 16:00 / xiaoxu 16:20 / cmb 16:30 错开）"
+        "fetch_window": "每日 20:10 Asia/Shanghai（错开 douban 20:00 / 晚报 evening-brief 20:30）"
       },
       "status": "abandoned",
       "status_note": "2026-11-27 永久放弃：账号收到官方「第三方工具自动浏览」违规预警，且新号风险不可控。资金侧/出圈层照常每日运行。代码归档在 scripts/_archive/。"
@@ -255,7 +255,8 @@
         "comment": "LLM 只做「批量→人话」：资产摘要(Top10)、今日主线、出圈误判过滤；热度/排名/环比/去重一律走规则",
         "themes": 6,
         "themes_note": "今日主题：当日标题一次性喂 LLM，取 6 个（实测信息量刚好；越往上越泛）"
-      }
+      },
+      "weibo_note": ""
     }
   },
   "asset_dict": {
@@ -1010,8 +1011,8 @@
     }
   },
   "schedule": {
-    "trigger": "CF Worker qdii-dispatch 心跳 → workflow_dispatch（collect=run）；16:05 槽位",
-    "time": "16:05 Asia/Shanghai",
+    "trigger": "CF Worker qdii-dispatch 心跳 → workflow_dispatch（mode=reference-only, collect=skip）；20:10 槽位（2026-12-03 起含周末）",
+    "time": "20:10 Asia/Shanghai",
     "use_github_schedule": false,
     "note": "GitHub schedule 实测延迟可达 2h48m，且与手动触发并存会双跑烧额度（ai-radar 踩坑记录），本仓禁止使用"
   },
