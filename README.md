@@ -13,7 +13,7 @@
 
 ---
 
-## 一、页面内容（每天 16:10 自动更新）
+## 一、页面内容（每天 20:10 自动更新）
 
 | 区块 | 指标 | 数据源 |
 |---|---|---|
@@ -135,7 +135,7 @@ Heat = 100 × (0.45·广度 + 0.35·深度 + 0.20·动量)
 
 ## 六、每天怎么跑
 
-**已定时**：Cloudflare Worker `qdii-dispatch` 的 **16:10** 槽位（含周末）触发 `publish.yml`，
+**已定时**：Cloudflare Worker `qdii-dispatch` 的 **20:10** 槽位（含周末）触发 `publish.yml`，
 自动走「只跑参考车道」模式（`mode=reference-only, collect=skip`）。
 
 手动触发：
@@ -155,7 +155,7 @@ python scripts/probe_sources.py                 # 数据源健康探测
 
 ## 七、定时触发（已接入）
 
-- Worker：`qdii-dispatch`，槽位 **16:10**（错开 douban 16:00 / xiaoxu 16:20 / cmb 16:30）
+- Worker：`qdii-dispatch`，槽位 **20:10**（错开 douban 20:00 / 晚报 evening-brief 20:30）
 - 触发参数：`{ mode: "reference-only", collect: "skip" }`
   ⚠️ `collect` 已废弃（小红书采集两步已从工作流删除），保留参数只为兼容 Worker 的 dispatch 体，传什么都忽略
 - 手动补跑：`curl "https://qdii-dispatch.homjanon.workers.dev/trigger?repo=xhs-heat&key=<DISPATCH_KEY>"` 期望 204
