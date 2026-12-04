@@ -1006,7 +1006,8 @@
         "cold_start_count": 10
       },
       "important_cluster": {
-        "min_important": 2
+        "min_important": 2,
+        "note": "标红=财联社编辑的重要程度标记，不是风险预警；规则名「重要快讯」，不再叫「加红集中」"
       }
     }
   },
