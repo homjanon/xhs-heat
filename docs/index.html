@@ -8,10 +8,14 @@
 <title>资产热度雷达 · 资金侧人气 × 社媒侧讨论</title>
 <style>
 :root{
+  /* 方向 A「信号灯」（2026-12-04）：墨绿=品牌/强调/链接；红只表示涨/偏多，绿只表示跌/偏空；
+     热度档位独立成第三组色（heat 红 / amber 琥珀 / 冷灰），与主站「热度」橙标签同族 */
   --ink:#1c1f26; --ink2:#3f4652; --ink3:#6b7280; --ink4:#9aa1ab;
-  --line:#e6e8ec; --line2:#f0f1f4;
-  --bg:#fbfaf8; --card:#ffffff;
-  --accent:#9c3b2e; --accent-soft:#f7eeeb;
+  --line:#e3e7e4; --line2:#eef1ef;
+  --bg:#f7f8f7; --card:#ffffff;
+  --accent:#1f6f54; --accent-soft:#eaf3ef;
+  --heat:#c2402f; --heat-soft:#fbeeeb;
+  --amber:#c07a17; --amber-soft:#faf3e6;
   --warn:#8a6116; --warn-soft:#fdf5e6;
   --ok:#245c47; --ok-soft:#eaf3ef;
   --blue:#2e4a6b; --blue-soft:#eaeff5;
@@ -67,6 +71,9 @@ nav .datepick button:disabled{opacity:.35;cursor:default}
 
 /* ---------- section ---------- */
 h2{font-size:15px;margin:26px 0 10px;font-weight:650;letter-spacing:.01em;display:flex;align-items:baseline;gap:8px}
+h2::before{content:"";width:8px;height:8px;border-radius:2px;background:var(--accent);
+  flex:none;align-self:center;margin-right:2px}
+h2 .n{color:var(--ink4)}
 h2:first-child{margin-top:4px}
 h2 .n{font-size:11.5px;color:var(--ink4);font-weight:400}
 .hint{font-size:12.5px;color:var(--ink3);margin:-4px 0 12px}
@@ -123,7 +130,14 @@ h2 .n{font-size:11.5px;color:var(--ink4);font-weight:400}
 .growth{color:var(--up);font-weight:700}
 
 .chips{display:flex;flex-wrap:wrap;gap:6px}
-.chips .c{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:4px 11px;font-size:13px}
+.chips .c{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:4px 11px 4px 22px;
+  font-size:13px;position:relative}
+.chips .c::before{content:"";position:absolute;left:10px;top:50%;width:7px;height:7px;margin-top:-3.5px;
+  border-radius:50%;background:var(--line)}
+.chips .c.top{border-color:var(--heat)}
+.chips .c.top::before{background:var(--heat)}
+.chips .c.warm{border-color:var(--amber)}
+.chips .c.warm::before{background:var(--amber)}
 .chips .c i{font-style:normal;color:var(--ink4);font-size:11px;margin-left:5px}
 .chips .c .chg{color:var(--up);font-size:11px;margin-left:5px}
 .chips .c .chg.down{color:var(--down)}
@@ -142,7 +156,7 @@ h2 .n{font-size:11.5px;color:var(--ink4);font-weight:400}
 .mini .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mini .u{color:var(--up);font-size:11px}
 .mini .d{color:var(--down);font-size:11px}
-.tagx{font-size:10.5px;padding:0 5px;border-radius:4px;background:var(--blue-soft);color:var(--blue);margin-left:4px}
+.tagx{font-size:10.5px;padding:0 5px;border-radius:4px;background:var(--gray-soft);color:var(--ink3);margin-left:4px}
 
 /* ---------- xueqiu posts ---------- */
 .xqlist{list-style:none;margin:0;padding:0}
@@ -168,6 +182,7 @@ h2 .n{font-size:11.5px;color:var(--ink4);font-weight:400}
 
 /* ---------- AI summary ---------- */
 .mainline{margin:14px 0 4px;padding:11px 14px;border-radius:9px;background:var(--accent-soft);
+  border-left:3px solid var(--accent);
   border-left:3px solid var(--accent);font-size:13.5px;line-height:1.7;color:var(--ink2)}
 .mainline b{color:var(--accent);font-weight:600;margin-right:6px}
 .aibox{background:#f4f6f3;border:1px solid var(--line2);border-radius:8px;padding:10px 12px;margin:8px 0 4px}
@@ -193,12 +208,23 @@ tr.rowopen>td{background:#fbfbf9}
 
 /* ---------- themes ---------- */
 .themes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:4px}
-.theme{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:11px 13px 9px}
+.theme{border:1px solid var(--line);border-top-width:2px;border-radius:10px;background:var(--card);
+  padding:11px 13px 9px}
+.theme.hot{border-top-color:var(--heat)}
+.theme .tword::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;
+  background:var(--line);margin-right:6px;vertical-align:1px}
+.theme.hot .tword::before{background:var(--heat)}
+.theme.warm .tword::before{background:var(--amber)}
+.theme .tone{font-size:10px;padding:1px 6px;border-radius:4px;margin-left:7px;font-weight:600}
+.theme .tone.duo{background:var(--heat-soft);color:var(--up)}
+.theme .tone.kong{background:var(--ok-soft);color:var(--down)}
+.theme .tone.zhong{background:var(--gray-soft);color:var(--ink3)}
 .theme .th{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap}
 .theme .tword{font-size:14.5px;font-weight:600;color:var(--ink)}
 .theme .tmeta{font-size:11.5px;color:var(--ink4);margin-left:auto;white-space:nowrap}
 .theme .twhy{font-size:12.5px;color:var(--ink2);line-height:1.7;margin-top:5px}
-.theme .tmore{font-size:11px;color:var(--accent);margin-top:6px;cursor:pointer;user-select:none}
+.theme .tmore{font-size:11px;color:var(--ink4);margin-top:6px;cursor:pointer;user-select:none}
+.theme .tmore:hover{color:var(--accent)}
 .theme .tsamples{margin:7px 0 0;padding:7px 0 0;border-top:1px dashed var(--line2)}
 .theme .tsamples li{list-style:none;font-size:12px;color:var(--ink3);line-height:1.65;
   padding:5px 0;border-top:1px solid var(--line2)}
@@ -222,6 +248,7 @@ tr.rowopen>td{background:#fbfbf9}
 .badge{display:inline-block;font-size:10px;padding:0 5px;border-radius:4px;margin-left:5px;
   background:var(--accent-soft);color:var(--accent);vertical-align:1px}
 .badge.gray{background:var(--gray-soft);color:var(--ink3)}
+.badge.amber{background:var(--amber-soft);color:var(--amber)}
 .up-pct{color:var(--up)}
 .down-pct{color:var(--down)}
 
@@ -243,7 +270,8 @@ td.num{text-align:right;white-space:nowrap}
   font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .prose ul{padding-left:20px;margin:8px 0}
 .prose li{margin:5px 0}
-.formula{background:#1c1f26;color:#e9ebee;border-radius:9px;padding:14px 16px;font-size:12.5px;
+.formula{background:var(--gray-soft);color:var(--ink2);border:1px solid var(--line);
+  border-radius:9px;padding:14px 16px;font-size:12.5px;
   line-height:1.95;overflow-x:auto;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .formula .c{color:#8d97a4}
 
@@ -266,6 +294,7 @@ footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);font-si
 .empty h2{border:0;justify-content:center}
 
 @media(max-width:640px){
+  .pop .cd{display:none}
   body{font-size:14.5px}
   .wrap{padding:0 13px 60px}
   h1{font-size:21px}
@@ -368,13 +397,12 @@ footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);font-si
   </table>
   </div>
 
-  <h2>微博讨论 <span class="n">散户在说什么：条数、作者数、词面多空</span></h2>
+  <h2>微博讨论 <span class="n">散户在说什么：条数、词面多空</span></h2>
   <div class="srcline" id="wbSrc"></div>
   <table class="pop">
     <thead><tr>
       <th style="width:30px">#</th><th>资产</th>
       <th style="width:52px" class="num">条数</th>
-      <th style="width:52px" class="num">作者</th>
       <th style="width:58px" class="num">倾向</th>
       <th style="width:52px" class="num">环比</th>
     </tr></thead>
@@ -415,8 +443,6 @@ footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);font-si
 
 <!-- ================= 事件库 ================= -->
 <section class="panel" id="p-events">
-  <h2>资产事件库 <span class="n">严口径：热度≥80 连续 3 日 / 增速进历史前 5% / 新面孔 7 日内进 Top5</span></h2>
-  <div class="hint">这是唯一无法事后补建的东西：每个热度周期的完整档案（起热时间、峰值、意图结构）。</div>
   <div id="events"></div>
 </section>
 
@@ -442,7 +468,7 @@ footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);font-si
     <p style="color:var(--ink3);font-size:12.5px">多空判定是词面统计：偏多词（抄底/加仓/上车/补仓/买入/加码/满仓/定投/反弹）多于偏空词（割肉/清仓/下车/止损/套牢/减仓/跑路/腰斩/亏麻）记「偏多」，反之「偏空」，相等「中性」。这是粗略倾向，不是情绪模型。</p>
 
     <h3>消息面 · 研报与快讯</h3>
-    <p>东财研报（策略 + 宏观，各 50 条）+ 财联社电报（看盘/基金/加红，各 15 条）+ Readhub 财经快讯（30 条），去重后约 165 条，覆盖 32 个资产、46 家机构。实测资产命中率：研报策略 88%、财联社看盘 80%、基金 73%、加红 67%、Readhub 47%。</p>
+    <p>东财研报（策略 + 宏观，各 50 条）+ 财联社电报（看盘/基金/加红，各 15 条）+ Readhub 财经快讯（30 条），去重后约 165 条，覆盖 30+ 个资产、40+ 家机构。实测资产命中率：研报策略 88%、财联社看盘 80%、基金 73%、加红 67%、Readhub 47%。</p>
     <p>指标三个：<strong>条数</strong>（24h 内被报道次数）、<strong>机构数</strong>（几家券商在写）、<strong>加红</strong>（财联社标红的重要条目）。</p>
     <p style="color:var(--ink3);font-size:12.5px">刻意不接华尔街见闻（100 条/次，命中 43%）——与财联社重复度高，边际信息少。<br>「消息面」是被报道次数，「社媒」是被讨论次数，单位不同，<strong>不做加法</strong>。</p>
 
@@ -685,10 +711,11 @@ function renderReference(d){
     + ((ref.news||{}).window_days? '<span class="chip line">窗口 '+ref.news.window_days+' 天</span>' : '')
     + '<span class="chip line">主题按「变化」挑，不是按条数排</span>';
   $("#themeList").innerHTML = themes.length ? themes.map(function(t,i){
-    const tone = t.tone==="偏多"?"up-pct":(t.tone==="偏空"?"down-pct":"rk0");
+    const tcls = i<3 ? " hot" : " warm";                       // 信号灯：前3红、4-6琥珀
+    const tone = ' <span class="tone '+(t.tone==="偏多"?"duo":(t.tone==="偏空"?"kong":"zhong"))+'">'+ESC(t.tone||"中性")+'</span>';
     const meta = [t.count+" 条",
                   (t.inst_count? t.inst_count+" 机构" : ""),
-                  "微博 "+t.weibo]
+                  (t.weibo? "微博 "+t.weibo : "")]
                  .filter(Boolean).join(" · ");
     const items = (t.samples||[]).map(function(x){
       const href = x.url ? '<a href="'+HREF(x.url)+'" target="_blank" rel="noopener noreferrer">'+ESC(x.title)+'</a>'
@@ -697,9 +724,8 @@ function renderReference(d){
       return '<li>'+href+'<span class="mt">'+ESC(mt)+'</span>'
         + (x.text? '<div class="bd">'+ESC(x.text)+'</div>' : '')+'</li>';
     }).join("");
-    return '<div class="theme">'
-      + '<div class="th"><span class="tword">'+ESC(t.word)+'</span>'
-      + '<span class="'+tone+'" style="font-size:11.5px">'+ESC(t.tone||"")+'</span>'
+    return '<div class="theme'+tcls+'">'
+      + '<div class="th"><span class="tword">'+ESC(t.word)+'</span>'+tone
       + '<span class="tmeta">'+ESC(meta)+'</span></div>'
       + '<div class="twhy">'+ESC(t.why)+'</div>'
       + '<ul class="tsamples hidden">'+items+'</ul>'
@@ -719,19 +745,17 @@ function renderReference(d){
   const news = ref.news||{};
   const nrows = news.by_asset||[];
   const nfail = (news.failures||[]).length;
+  // 只说读者需要的一句；管线统计（剔除/无归属）不展示
   $("#newsSrc").innerHTML =
-      '<span class="chip '+(news.ok?"ok":"bad")+'">'+(news.ok?("去重后 "+news.items+" 条"):"不可用")+'</span>'
+      '<span class="chip '+(news.ok?"ok":"bad")+'">'+(news.ok?(news.window_days+" 天窗口 · "+news.items+" 条"):"不可用")+'</span>'
     + (news.institutions? '<span class="chip line">机构 '+news.institutions+' 家</span>' : '')
-    + (nfail? '<span class="chip bad">失败源 '+nfail+'</span>' : '')
-    + (news.note? '<span class="chip line">'+ESC(news.note)+'</span>' : '')
-    + (news.dropped_old? '<span class="chip line">剔除过期 '+news.dropped_old+' 条</span>' : '')
-    + (news.dropped_unattributed? '<span class="chip line">无对应资产 '+news.dropped_unattributed+' 条</span>' : '');
+    + (nfail? '<span class="chip bad">失败源 '+nfail+'</span>' : '');
   $("#newsBody").innerHTML = nrows.length ? nrows.map(function(x,i){
     const d = (x.delta==null) ? "—" : ((x.delta>0?"+":"")+x.delta);
     const dcls = (x.delta>0) ? "up-pct" : (x.delta<0 ? "down-pct" : "");
     return '<tr><td class="rk0">'+(i+1)+'</td>'
       + '<td><span class="nm">'+ESC(x.name)+'</span>'
-      + (x.important?'<span class="badge">加红</span>':'')+'</td>'
+      + (x.important?'<span class="badge amber">加红</span>':'')+'</td>'
       + '<td class="num">'+x.count+'</td>'
       + '<td class="num">'+(x.inst_count||0)+'</td>'
       + '<td class="num '+dcls+'">'+d+'</td>'
@@ -744,13 +768,11 @@ function renderReference(d){
   /* 微博讨论 */
   const wb = ref.weibo||{};
   const wrows = wb.by_asset||[];
+  const nfailW = (wb.failures||[]).length;
   $("#wbSrc").innerHTML =
-      '<span class="chip '+(wb.ok?"ok":"bad")+'">'+(wb.ok?("命中 "+wb.notes+" 条 / "+wb.keywords+" 词"):"不可用")+'</span>'
-    + (wb.note? '<span class="chip line">'+ESC(wb.note)+'</span>' : '')
-    + (wb.dropped
-        ? '<span class="chip line">去重 '+((wb.dropped.dup_link||0)+(wb.dropped.dup_text||0))+' 条 · 广告 '+(wb.dropped.ad||0)+'</span>'
-        : '')
-    + '<span class="chip line">一条微博只算给最贴切的资产</span>';
+      '<span class="chip '+(wb.ok?"ok":"bad")+'">'+(wb.ok?("15 词 · "+wb.notes+" 条"):"不可用")+'</span>'
+    + '<span class="chip line">一条微博只算给最贴切的资产</span>'
+    + (nfailW? '<span class="chip bad">失败词 '+nfailW+'</span>' : '');
   $("#wbBody").innerHTML = wrows.length ? wrows.map(function(x,i){
     const d = (x.delta==null) ? "—" : ((x.delta>0?"+":"")+x.delta);
     const dcls = (x.delta>0) ? "up-pct" : (x.delta<0 ? "down-pct" : "");
@@ -758,18 +780,18 @@ function renderReference(d){
     return '<tr><td class="rk0">'+(i+1)+'</td>'
       + '<td><span class="nm">'+ESC(x.name)+'</span></td>'
       + '<td class="num">'+x.count+'</td>'
-      + '<td class="num">'+(x.author_count||0)+'</td>'
       + '<td class="num">'+tone+'</td>'
       + '<td class="num '+dcls+'">'+d+'</td></tr>'
-      + '<tr class="detail hidden" data-detail="wb'+i+'"><td colspan="6">'
+      + '<tr class="detail hidden" data-detail="wb'+i+'"><td colspan="5">'
         + dlist(x.samples||[], "weibo") + '</td></tr>';
-  }).join("") : '<tr><td colspan="6" style="color:var(--ink4)">本期无数据</td></tr>';
+  }).join("") : '<tr><td colspan="5" style="color:var(--ink4)">本期无数据</td></tr>';
 
   /* ETF 资金流 */
   const etf = ref.etf||{};
   $("#etfSrc").innerHTML =
       '<span class="chip '+(etf.ok?"ok":"bad")+'">'+(etf.ok?("合计 "+(etf.total_yi||0)+" 亿"):"不可用")+'</span>'
     + (etf.count? '<span class="chip line">'+etf.count+' 只</span>' : '')
+
     + (etf.note? '<span class="chip line">'+ESC(etf.note)+'</span>' : '');
   const erows = etf.rows||[];
   $("#etfBody").innerHTML = erows.length ? erows.map(function(x,i){
@@ -826,11 +848,12 @@ function renderReference(d){
   }).join("") : '<tr><td colspan="6" style="color:var(--ink4)">本期无数据</td></tr>';
 
   const cs = ref.concepts||[];
-  $("#conceptChips").innerHTML = cs.length ? cs.map(function(c){
+  $("#conceptChips").innerHTML = cs.length ? cs.map(function(c,i){
     const chg = (c.avg_chg==null) ? "" : '<i class="chg'+((c.avg_chg||0)<0?" down":"")+'">'
       + ((c.avg_chg>0?"+":"")+c.avg_chg.toFixed(2)+"%")+'</i>';
     const am = (c.assets&&c.assets.length) ? '<span class="tagx">'+c.assets.map(ESC).join("/")+'</span>' : '';
-    return '<span class="c" title="'+ESC((c.stocks||[]).join("、"))+'">'+ESC(c.name)+am+'<i>'+c.count+' 只</i>'+chg+'</span>';
+    const rank = i<3 ? " top" : (i<8 ? " warm" : "");     // 信号灯：前3红、4-8琥珀
+    return '<span class="c'+rank+'" title="'+ESC((c.stocks||[]).join("、"))+'">'+ESC(c.name)+am+'<i>'+c.count+' 只</i>'+chg+'</span>';
   }).join("") : '<div class="hint">本期无概念数据</div>';
 
   const tr = ref.trends||{};
@@ -964,7 +987,7 @@ function renderEvents(d){
 function renderEventsLegacy(d){
   const ev = d.events_recent||[];
   if(!ev.length){
-    $("#events").innerHTML = '<div class="empty"><h2>事件库还没有记录</h2><p>事件库只服务社媒侧（小红书）：热度≥80 连续 3 日 / 增速进历史前 5% / 新面孔 7 日内进 Top5。<br>该车道 2026-11-27 起暂停，恢复后重新积累。</p></div>';
+    $("#events").innerHTML = '<div class="empty"><h2>事件库还没有记录</h2><p>入库门槛见榜单页底部说明；事件一旦触发会按日期累积在这里。</p></div>';
     return;
   }
   $("#events").innerHTML = '<table><thead><tr><th>资产</th><th class="num">峰值</th><th>起热</th><th class="num">跨度</th><th>入库原因</th></tr></thead><tbody>'
