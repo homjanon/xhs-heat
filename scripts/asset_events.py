@@ -9,7 +9,7 @@ reference-only 路径从不调用 → events 永远空（2026-12-01 定位）。
 新规则（数据全部来自现有车道）：
   1. news_surge       消息面突增：机构数 ≥8 且 条数环比 ≥ +50%（无基线时用 条数≥15）
   2. weibo_surge      讨论骤增：条数 ≥8 且 ≥ 近 7 日均值的 2 倍
-  3. important_cluster 加红集中：24h 内财联社加红 ≥3 条
+  3. important_cluster 重要快讯：24h 内财联社标红（重要标记）≥2 条。   ⚠️ 「标红」= 财联社编辑给重要电报做的标记，只代表重要程度，不是风险预警
 
 事件标题 = 规则给事实 + LLM 补一句人话（LLM 失败则只用规则文本）。
 """
@@ -98,8 +98,8 @@ def detect(ref, date, cfg):
 
         imp = int(n.get("important") or 0)
         if imp >= int(r3.get("min_important", 3)):
-            rules.append("加红集中")
-            facts.append("财联社加红 %d 条" % imp)
+            rules.append("重要快讯")
+            facts.append("财联社标红重要快讯 %d 条" % imp)
 
         if not rules:
             continue
@@ -132,6 +132,8 @@ def llm_titles(cfg, events, top=8):
     sys_p = "你是财经编辑，只输出 JSON 数组，不要解释。"
     for i, e in enumerate(events[:top]):
         user = ("资产：%s\n触发：%s\n事实：%s\n\n"
+                "背景：「标红」指财联社编辑给重要程度高的电报做的标记，只代表消息重要，"
+                "不代表风险警示或利空，标题里不要出现「预警/警报/风险/警戒/危险」等词。\n"
                 "用一句不超过 26 字的中文概括这个事件，不要用「今日」「该资产」开头，直接说结论。"
                 "只输出 JSON：{\"t\":\"...\"}" % (e["asset"], "、".join(e["rules"]), e["title"]))
         try:
