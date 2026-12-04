@@ -468,7 +468,7 @@ footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);font-si
 
     <h3>消息面 · 研报与快讯</h3>
     <p>东财研报（策略 + 宏观，各 50 条）+ 财联社电报（看盘/基金/加红，各 15 条）+ Readhub 财经快讯（30 条），去重后约 165 条，覆盖 30+ 个资产、40+ 家机构。实测资产命中率：研报策略 88%、财联社看盘 80%、基金 73%、加红 67%、Readhub 47%。</p>
-    <p>指标三个：<strong>条数</strong>（24h 内被报道次数）、<strong>机构数</strong>（几家券商在写）、<strong>加红</strong>（财联社标红的重要条目）。</p>
+    <p>指标三个：<strong>条数</strong>（24h 内被报道次数）、<strong>机构数</strong>（几家券商在写）、<strong>重要快讯</strong>（财联社编辑标红的电报；标红=重要程度标记，不是风险警示）。</p>
     <p style="color:var(--ink3);font-size:12.5px">刻意不接华尔街见闻（100 条/次，命中 43%）——与财联社重复度高，边际信息少。<br>「消息面」是被报道次数，「社媒」是被讨论次数，单位不同，<strong>不做加法</strong>。</p>
 
     <h3>ETF 资金流</h3>
@@ -754,7 +754,7 @@ function renderReference(d){
     const dcls = (x.delta>0) ? "up-pct" : (x.delta<0 ? "down-pct" : "");
     return '<tr><td class="rk0">'+(i+1)+'</td>'
       + '<td><span class="nm">'+ESC(x.name)+'</span>'
-      + (x.important?'<span class="badge amber">加红</span>':'')+'</td>'
+      + (x.important?'<span class="badge amber">重要 ×'+x.important+'</span>':'')+'</td>'
       + '<td class="num">'+x.count+'</td>'
       + '<td class="num">'+(x.inst_count||0)+'</td>'
       + '<td class="num '+dcls+'">'+d+'</td>'
@@ -963,7 +963,7 @@ function renderEvents(d){
             + (e.title_llm? '<div class="dm" style="color:var(--ink4);font-size:11px">'+ESC(e.title)+'</div>' : '')
             + '</td></tr>';
         }).join("") + '</tbody></table>'
-    : '<div class="hint">今日无资产事件（门槛未达：消息面 ≥8 条且 ≥8 家机构 / 讨论 ≥2 倍基线 / 加红 ≥3 条）</div>';
+    : '<div class="hint">今日无资产事件（门槛未达：消息面 ≥6 条且 ≥3 家机构 / 微博骤增 / 重要快讯 ≥2 条）</div>';
   html += '<h2 style="margin-top:26px">出圈事件 <span class="n">抖音 + 微博热搜</span></h2>';
   html += brs.length
     ? '<table style="width:100%"><thead><tr><th>日期</th><th>词条</th><th style="width:44px">名次</th><th style="width:64px" class="num">热值</th><th>资产</th><th style="width:44px">连续</th></tr></thead><tbody>'
@@ -977,7 +977,8 @@ function renderEvents(d){
         }).join("") + '</tbody></table>'
     : '<div class="hint">暂无出圈事件</div>';
   html += '<div class="hint" style="margin-top:18px">入库门槛：消息面 ≥8 条且 ≥8 家机构（或环比 +50%）／'
-    + '微博 ≥8 条且达近 7 日均值 2 倍／同资产 24h 内财联社加红 ≥3 条。'
+    + '微博 ≥8 条且达近 7 日均值 2 倍／同资产 24h 内财联社标红重要快讯 ≥2 条。'
+    + '「标红」是财联社编辑的重要程度标记，不代表风险预警。'
     + '标题由 LLM 补一句人话，事实数字始终来自规则计算。</div>';
   $("#events").innerHTML = html;
   return;
