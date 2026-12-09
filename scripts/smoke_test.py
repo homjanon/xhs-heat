@@ -28,7 +28,7 @@ if HERE not in sys.path:
 
 import heat as heat_mod  # noqa: E402
 from asset_dict import AssetDict, RULES, NON_INVESTABLE, run_smoke as dict_smoke  # noqa: E402
-from common import DOCS, load_config, norm_text  # noqa: E402
+from common import DATA_DIR, DOCS, load_config, norm_text, read_json  # noqa: E402
 from hard_rules import INTENTS, detect_marketing, classify_intent_rule  # noqa: E402
 from llm_chain import CLASSIFY_SYSTEM, EXTRACT_SYSTEM  # noqa: E402
 
@@ -78,11 +78,11 @@ def main():
     check("规则目标资产存在", not bad_targets, ",".join(bad_targets))
     check("消费类资产不计热度", all(not adict.is_investable(x) for x in NON_INVESTABLE))
 
-    # 3 事件规则必须都已实现
-    implemented = {"heat_ge_consecutive", "momentum_percentile", "newcomer_fast"}
-    configured = {r["rule"] for r in cfg["events"]["entry_rules"]}
-    check("事件规则全部已实现", configured <= implemented,
-          "未实现：" + ",".join(sorted(configured - implemented)) if configured - implemented else "")
+    # 3 事件规则（小红书遗留）与资产事件规则（2026-12-09 停用）都不再要求
+    ev_path = os.path.join(DATA_DIR, "events.json")
+    ev_data = read_json(ev_path, default={}) if os.path.exists(ev_path) else {}
+    check("出圈事件数据文件存在", isinstance(ev_data.get("breakouts"), list),
+          "%d 条" % len(ev_data.get("breakouts") or []))
 
     # 3.2 页面脚本自检：调用了的辅助函数必须有定义
     # （2026-12-02 事故：加了 HREF() 调用但定义没插进去，node --check 只查语法不查未定义，
