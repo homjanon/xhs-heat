@@ -332,7 +332,6 @@ footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);font-si
 
 <nav>
   <button data-tab="board" aria-selected="true">榜单</button>
-  <button data-tab="events" aria-selected="false">事件库</button>
   <button data-tab="method" aria-selected="false">口径</button>
   <div class="spacer"></div>
   <div class="datepick">
@@ -427,6 +426,9 @@ footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);font-si
     </table>
   </div>
 
+  <h2>近期全网级词条 <span class="n">出圈历史，近 7 日；全网级稀疏信号，出现即值得注意</span></h2>
+  <ul class="xqlist" id="brHist"></ul>
+
   <h2>雪球热帖 <span class="n">资产级提及，可作跨车道对照</span></h2>
   <div class="srcline" id="xqSrc"></div>
   <ul class="xqlist" id="xqList"></ul>
@@ -438,11 +440,6 @@ footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);font-si
   <h2>候选池 <span class="n">词典未命中且高频出现的词，周度人工固化</span></h2>
   <div class="chips" id="cands"></div>
   </div>
-</section>
-
-<!-- ================= 事件库 ================= -->
-<section class="panel" id="p-events">
-  <div id="events"></div>
 </section>
 
 <!-- ================= 口径 ================= -->
@@ -562,7 +559,7 @@ function render(){
        '<span class="chip line">概念 '+(st.assets||0)+'</span>',
        '<span class="chip line">消息面 '+(((refd.news||{}).items)||0)+' 条</span>',
        '<span class="chip line">微博 '+(((refd.weibo||{}).notes)||0)+' 条</span>',
-       '<span class="chip line">事件 '+((d.asset_events||[]).length)+'</span>'].join("")
+       ].join("")
     : [statusChip, calChip,
        '<span class="chip line">抽取：'+ESC(ext)+'</span>',
        '<span class="chip line">有效样本 '+ (st.effective||0) +'</span>',
@@ -588,7 +585,6 @@ function render(){
   renderReference(d);
   renderGates(d);
   renderCandidates(d);
-  renderEvents(d);
   $("#methodMeta").textContent = "本期口径：" + (cal.note||"") + "｜时间窗 " + (cal.window_days||1) + " 天";
   $("#footNote").textContent = d.disclaimer || "";
   // 生成时间已并入标题旁（#hDate），页脚不再重复（2026-12-09 polo）
@@ -783,6 +779,21 @@ function renderReference(d){
         + dlist(x.samples||[], "weibo") + '</td></tr>';
   }).join("") : '<tr><td colspan="5" style="color:var(--ink4)">本期无数据</td></tr>';
 
+  /* 出圈历史：最近 7 天的全网级词条（事件库 tab 已删，稀疏信号保留可见） */
+  const brHist = (d.breakouts||[]).filter(function(b){
+    return b.date && b.date !== d.date;
+  }).slice(0, 8);
+  $("#brHist").innerHTML = brHist.length
+    ? brHist.map(function(b){
+        const cls = b.kind==="market" ? "badge gray" : "badge";
+        return '<li><span class="r">'+ESC(b.date.slice(5))+'</span>'
+          + '<span class="n"><span class="'+cls+'">#'+b.rank+'</span> '+ESC(b.word)
+          + (b.assets&&b.assets.length ? '<span class="tagx">'+b.assets.map(ESC).join("/")+'</span>' : '')
+          + '</span><span class="num" style="color:var(--ink4);font-size:11px">'
+          + ' <span style="color:var(--ink4);font-size:11px;margin-left:8px">'+Math.round((b.hot_value||0)/10000)+' 万</span></li>';
+      }).join("")
+    : '<li><span class="n" style="color:var(--ink4)">近 7 日暂无</span></li>';
+
   /* ETF 资金流 */
   const etf = ref.etf||{};
   $("#etfSrc").innerHTML =
@@ -944,57 +955,6 @@ function renderCandidates(d){
   $("#cands").innerHTML = c.length
     ? c.map(x=>'<span class="c">'+ESC(x.frag)+'<i>'+x.count+'</i></span>').join("")
     : '<div class="hint">本期无未识别高频词。</div>';
-}
-
-function renderEvents(d){
-  const brs = d.breakouts||[];
-  const aes = d.asset_events||[];
-  let html = "";
-  html += '<h2>资产事件 <span class="n">规则触发 + 人话标题，事实与门槛见下</span></h2>';
-  html += aes.length
-    ? '<table style="width:100%"><thead><tr><th>日期</th><th>资产</th><th>触发</th><th>事实</th></tr></thead><tbody>'
-      + aes.map(function(e){
-          const t = e.title_llm ? ESC(e.title_llm) : ESC(e.title||"");
-          return '<tr><td>'+ESC(e.date)+'</td><td>'+ESC(e.asset)+'</td>'
-            + '<td><span class="badge">'+ESC((e.rules||[]).join(" "))+'</span></td>'
-            + '<td style="font-size:12px">'+t
-            + (e.title_llm? '<div class="dm" style="color:var(--ink4);font-size:11px">'+ESC(e.title)+'</div>' : '')
-            + '</td></tr>';
-        }).join("") + '</tbody></table>'
-    : '<div class="hint">今日无资产事件（门槛未达：消息面 ≥6 条且 ≥3 家机构 / 微博骤增 / 重要快讯 ≥2 条）</div>';
-  html += '<h2 style="margin-top:26px">出圈事件 <span class="n">抖音 + 微博热搜</span></h2>';
-  html += brs.length
-    ? '<table style="width:100%"><thead><tr><th>日期</th><th>词条</th><th style="width:44px">名次</th><th style="width:64px" class="num">热值</th><th>资产</th><th style="width:44px">连续</th></tr></thead><tbody>'
-      + brs.map(function(b){
-          const cls = (b.kind==="market") ? "badge gray" : "badge";
-          return '<tr><td>'+ESC(b.date)+'</td><td>'+ESC(b.word)+'</td>'
-            + '<td><span class="'+cls+'">#'+b.rank+'</span></td>'
-            + '<td class="num">'+Math.round((b.hot_value||0)/10000)+' 万</td>'
-            + '<td style="font-size:12px">'+ESC((b.assets||[]).join("、")||"—")+'</td>'
-            + '<td class="num">'+(b.days||1)+' 天</td></tr>';
-        }).join("") + '</tbody></table>'
-    : '<div class="hint">暂无出圈事件</div>';
-  html += '<div class="hint" style="margin-top:18px">入库门槛：消息面 ≥8 条且 ≥8 家机构（或环比 +50%）／'
-    + '微博 ≥8 条且达近 7 日均值 2 倍／同资产 24h 内财联社标红重要快讯 ≥2 条。'
-    + '「标红」是财联社编辑的重要程度标记，不代表风险预警。'
-    + '标题由 LLM 补一句人话，事实数字始终来自规则计算。</div>';
-  $("#events").innerHTML = html;
-  return;
-}
-
-function renderEventsLegacy(d){
-  const ev = d.events_recent||[];
-  if(!ev.length){
-    $("#events").innerHTML = '<div class="empty"><h2>事件库还没有记录</h2><p>入库门槛见榜单页底部说明；事件一旦触发会按日期累积在这里。</p></div>';
-    return;
-  }
-  $("#events").innerHTML = '<table><thead><tr><th>资产</th><th class="num">峰值</th><th>起热</th><th class="num">跨度</th><th>入库原因</th></tr></thead><tbody>'
-    + ev.map(e=>'<tr><td><strong>'+ESC(e.name)+'</strong><div style="font-size:11.5px;color:var(--ink4)">'+ESC(e.category||"")+'</div></td>'
-      + '<td class="num">'+Number(e.peak_heat||0).toFixed(0)+'<div style="font-size:11px;color:var(--ink4)">'+ESC(e.peak_date||"")+'</div></td>'
-      + '<td>'+ESC(e.start_date||"")+'</td>'
-      + '<td class="num">'+(e.span_days||1)+' 天</td>'
-      + '<td style="font-size:12px;color:var(--ink2)">'+ESC((e.entry_reasons||[]).join("；"))+'</td></tr>').join("")
-    + '</tbody></table>';
 }
 
 /* 资产明细折叠 */
