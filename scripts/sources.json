@@ -971,7 +971,7 @@
     "report": "每次运行写 docs/data/reports/{ts}.json：每词通路/条数/降级原因"
   },
   "events": {
-    "comment": "门槛字段变更时对库内老记录补判（rescore 机制）；『判不了』的记录保留，绝不静默误删",
+    "comment": "事件库 UI 与资产事件规则已于 2026-12-09 停用/删除：三条规则的产出与其他区块完全重复且多为噪声（评估见 2026-12-09 记忆）。breakouts（抖音+微博热搜全网级词条）继续由 douyin_hot.record_breakouts 每日入库，历史数据保留",
     "entry_rules": [
       {
         "rule": "heat_ge_consecutive",
@@ -990,26 +990,7 @@
     ],
     "capacity": 300,
     "eviction": "按事件峰值热度降序淘汰",
-    "rescore_batch": 30,
-    "asset_rules": {
-      "comment": "资产事件规则（2026-12-02 重定）：单归属后计数比原来小 3–5 倍，阈值同步下调；泛指类（A股大盘/美股泛指）不再进事件；口径切换时用冷启动兜底，避免整天空库",
-      "news_surge": {
-        "min_count": 6,
-        "min_inst": 3,
-        "min_delta_pct": 50,
-        "cold_start_count": 6
-      },
-      "weibo_surge": {
-        "min_count": 8,
-        "ratio": 2.0,
-        "baseline_days": 7,
-        "cold_start_count": 10
-      },
-      "important_cluster": {
-        "min_important": 2,
-        "note": "标红=财联社编辑的重要程度标记，不是风险预警；规则名「重要快讯」，不再叫「加红集中」"
-      }
-    }
+    "rescore_batch": 30
   },
   "schedule": {
     "trigger": "CF Worker qdii-dispatch 心跳 → workflow_dispatch（mode=reference-only, collect=skip）；20:10 槽位（2026-12-03 起含周末）",
