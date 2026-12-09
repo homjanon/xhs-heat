@@ -268,7 +268,6 @@ def build_payload(date, ranked, surge, newbs, ref, lane_tags, stats, quality,
         "reference": ref,
         "candidates": candidates,
         "breakouts": (heat_mod.load_events().get("breakouts") or [])[:30],
-        "asset_events": (heat_mod.load_events().get("asset_events") or [])[:30],
         "disclaimer": config["compliance"]["disclaimer"],
     }
 
@@ -581,12 +580,8 @@ def run_reference_only(cfg, date, args, t0):
     except Exception as e:
         log("  ⚠️ LLM 增强跳过：%s" % str(e)[:60])
 
-    # 资产事件（新规则：消息面 + 微博，不再依赖小红书）
-    try:
-        import asset_events
-        asset_events.update(ref, date, cfg)
-    except Exception as e:
-        log("  ⚠️ 资产事件跳过：%s" % str(e)[:60])
+    # 资产事件已于 2026-12-09 停用：三条规则复述的都是其他区块已有的信息
+    # （评估见 polish/评审记录）；出圈事件（breakouts）照常入库，见 douyin_hot.record_breakouts
 
     stocks = ref.get("stocks") or []
     concepts = ref.get("concepts") or []
@@ -615,7 +610,6 @@ def run_reference_only(cfg, date, args, t0):
         "leaderboard": [], "surge": [], "newcomers": [], "events_recent": [],
         "reference": ref, "candidates": [],
         "breakouts": (heat_mod.load_events().get("breakouts") or [])[:30],
-        "asset_events": (heat_mod.load_events().get("asset_events") or [])[:30],
         "disclaimer": cfg["compliance"]["disclaimer"],
     }
     write_json(os.path.join(DOCS, "latest.json"), payload, indent=None)
