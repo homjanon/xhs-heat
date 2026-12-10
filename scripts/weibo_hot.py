@@ -105,13 +105,47 @@ def _classify(text, pos, neg):
     return "中性"
 
 
-def build(cfg, adict, date=None, limit_keywords=None):
+# 动态词过滤：概念标签里的市场标签噪声（这些词搜微博只会抓到标签水贴）
+DYN_STOP = ("概念", "指数", "融资", "融券", "龙头", "板块", "股", "券商金股", "白马",
+            "MSCI", "标普", "富时", "北交所", "科创板", "创业板", "沪深300")
+
+
+def pick_dynamic_keywords(concepts, wcfg, core=None):
+    """从今日概念热度里选动态搜索词（polo 2026-12-09：词表随两榜概念标签增量更新）。
+
+    - 只选「搜索友好」的概念名：2-6 字、不带概念/指数/融资等标签噪声、不与核心词互相包含
+    - 按 count 降序取 dynamic_slots 个；不足就少用，核心词永远在
+    """
+    slots = int(wcfg.get("dynamic_slots", 3))
+    core = core or (wcfg.get("keywords") or [])
+    out = []
+    for c in (concepts or []):
+        w = re.sub(r"[（(].*?[)）]", "", str(c.get("name") or "")).strip()
+        w = w[:-2] if w.endswith("概念") else w
+        if not (2 <= len(w) <= 6):
+            continue
+        if any(x in w for x in DYN_STOP) or any(x in w for x in DYN_STOP if len(x) > 1 and w in x):
+            continue
+        if w in core or any(w in k or k in w for k in core):
+            continue
+        if w in out:
+            continue
+        out.append(w)
+        if len(out) >= slots:
+            break
+    return out
+
+
+def build(cfg, adict, date=None, limit_keywords=None, dynamic=None):
     date = date or now_cn().strftime("%Y-%m-%d")
     wcfg = cfg["lanes"]["reference"].get("weibo") or {}
     if not wcfg.get("enabled", True):
         return {"ok": False, "note": "未启用", "by_asset": [], "notes": 0}
 
     keywords = list(wcfg.get("keywords") or [])
+    if dynamic:
+        # 动态槽：今日概念热度补位（词表随两榜概念标签增量变化）
+        keywords += [w for w in dynamic if w not in keywords]
     if limit_keywords:
         keywords = keywords[:limit_keywords]
     pos = wcfg.get("pos_words") or []
@@ -229,6 +263,7 @@ def build(cfg, adict, date=None, limit_keywords=None):
     return {
         "ok": bool(rows) or not fail,
         "keywords": len(keywords),
+        "dynamic": list(dynamic or []),
         "notes": matched,
         "min_count": min_count,
         "tail": tail[:10],
