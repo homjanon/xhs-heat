@@ -342,8 +342,9 @@ footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);font-si
     <span id="dLabel"></span>
     <button id="next" title="下一期">›</button>
   </div>
-  <div id="histPanel"></div>
 </nav>
+  <!-- 往期抽屉必须在 nav 外：nav 的 backdrop-filter 会劫持 fixed 锚点、overflow-x:auto 会裁剪子元素 -->
+  <div id="histPanel"></div>
 
 <!-- ================= 榜单 ================= -->
 <section class="panel on" id="p-board">
