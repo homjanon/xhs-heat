@@ -294,6 +294,7 @@ def extract_themes(cfg, news, weibo_texts, date, n=6):
             continue
         seen_word.add(word)
         insts = sorted({x["inst"] for x in items if x.get("inst")})
+        from asset_dict import BROAD_IDS
         wc = sum(1 for txt2 in (weibo_texts or []) if any(k in txt2 for k in keys))
         themes.append({
             "word": word,
@@ -305,7 +306,8 @@ def extract_themes(cfg, news, weibo_texts, date, n=6):
             "insts": insts[:4],
             "sources": sorted({x["src"] for x in items})[:4],
             "weibo": wc,
-            "assets": sorted({x["asset"] for x in items})[:3],
+            "assets": sorted({x["asset"] for x in items
+                              if x.get("aid") and x["aid"] not in BROAD_IDS})[:3],
             "samples": [{"title": x["title"], "text": x.get("text") or "",
                          "src": x["src"], "time": x["time"], "url": x["url"],
                          "inst": x.get("inst") or ""} for x in items[:4]],
