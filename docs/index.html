@@ -280,7 +280,9 @@ footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);font-si
 .toggle{appearance:none;border:1px solid var(--line);background:#fff;border-radius:6px;
   font-size:11.5px;color:var(--ink2);padding:2px 8px;margin-left:8px;cursor:pointer;font-family:inherit;font-weight:400}
 .toggle:hover{border-color:#cfd3da}
-#histPanel{display:none;position:absolute;right:0;top:100%;margin-top:6px;background:#fff;
+/* fixed 而不是 absolute：手机端 nav{overflow-x:auto} 会把 absolute 子元素裁掉，
+   面板其实开了但在屏幕外（表现为「点了没反应」）。fixed 锚定视口不受父级裁剪。 */
+#histPanel{display:none;position:fixed;right:12px;top:58px;background:#fff;
   border:1px solid var(--line);border-radius:9px;box-shadow:0 6px 20px rgba(20,22,28,.08);
   padding:6px;z-index:20;min-width:150px;max-height:320px;overflow:auto}
 #histPanel.on{display:block}
@@ -459,7 +461,10 @@ footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);font-si
     <p style="margin-top:10px">个股明细默认折叠——30 行股票名的信息量远不如一句"CPO 11 只"。要看个股再展开。</p>
 
     <h3>社媒侧 · 微博</h3>
-    <p>用微博关键词搜索替代小红书：15 个词 × 10 条/词，命中资产率实测 78–100%（半导体/债基/科创50/军工/机器人/算力/美股/港股/红利 = 100%，A股/纳指/比特币/恒生科技/创业板 = 90%，黄金 = 78%）。</p>
+    <p>用微博关键词搜索替代小红书：15 个词 × 10 条/词，只搜细分板块与品种——
+<strong>创业板/科创50 是宽基指数（覆盖 CPO/新能源/医疗等），已与 A股/美股泛指 同列为「泛指类」，
+不进任何榜</strong>；相关报道命中细分板块（如 CPO、固态电池）时归细分板块。
+词表实测（单归属+宽基排除口径）：创新药 90%、固态电池/白银 70% 等，旧词「稀土」20% 已淘汰。</p>
     <p><strong>硬限制：微博路由不返回互动数</strong>（转发/评论/点赞），所以这里只有「条数 + 去重作者数 + 词面多空」三项，<strong>没有「深度」维度</strong>——不假装有。</p>
     <p style="color:var(--ink3);font-size:12.5px">多空判定是词面统计：偏多词（抄底/加仓/上车/补仓/买入/加码/满仓/定投/反弹）多于偏空词（割肉/清仓/下车/止损/套牢/减仓/跑路/腰斩/亏麻）记「偏多」，反之「偏空」，相等「中性」。这是粗略倾向，不是情绪模型。</p>
 
@@ -763,7 +768,8 @@ function renderReference(d){
   const wrows = wb.by_asset||[];
   const nfailW = (wb.failures||[]).length;
   $("#wbSrc").innerHTML =
-      '<span class="chip '+(wb.ok?"ok":"bad")+'">'+(wb.ok?("15 词 · "+wb.notes+" 条"):"不可用")+'</span>'
+      '<span class="chip '+(wb.ok?"ok":"bad")+'">'+(wb.ok?((wb.keywords||15)+" 词 · "+wb.notes+" 条"):"不可用")+'</span>'
+    + ((wb.dynamic||[]).length? '<span class="chip line">动态词 '+wb.dynamic.map(ESC).join("/")+'</span>' : '')
     + '<span class="chip line">一条微博只算给最贴切的资产</span>'
     + (nfailW? '<span class="chip bad">失败词 '+nfailW+'</span>' : '');
   $("#wbBody").innerHTML = wrows.length ? wrows.map(function(x,i){
