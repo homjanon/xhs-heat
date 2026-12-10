@@ -386,7 +386,8 @@ def build(cfg, dict_obj, date=None):
     if lane.get("weibo", {}).get("enabled", True):
         try:
             import weibo_hot
-            weibo = weibo_hot.build(cfg, dict_obj, date=date)
+            dyn = weibo_hot.pick_dynamic_keywords(concepts, cfg["lanes"]["reference"].get("weibo") or {})
+            weibo = weibo_hot.build(cfg, dict_obj, date=date, dynamic=dyn)
             wb_break = weibo_hot.build_breakout(cfg, dict_obj)
         except Exception as e:
             weibo = {"ok": False, "by_asset": [], "note": "异常: %s" % truncate(str(e), 60)}
