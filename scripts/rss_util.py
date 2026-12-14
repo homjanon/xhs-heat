@@ -24,6 +24,90 @@ from common import log  # noqa: E402
 _UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36"
 
 _LAST_OK = {"instance": None}
+# 健康实例表（2026-12-10 新增）：按用途（keyword/general）缓存本次运行探测出的可用实例。
+# 背景：isrss 一挂，15 个词 × 全实例轮换超时 = 898s（12-14 运行实测），是 17 分钟的根因。
+_HEALTHY = {}
+
+
+def refresh_instances(cfg, route, kind, timeout=8):
+    """运行开始时先探测一遍实例健康度并按延迟重排，后续 get() 只打健康实例。
+
+    kind: "keyword"（微博关键词，支持面窄）或 "general"（研报/快讯/热搜）。
+    同一 kind 只探测一次；探测结果按耗时升序写入 _HEALTHY[kind]。
+    """
+    if _HEALTHY.get(kind):
+        return _HEALTHY[kind]
+    res = probe_instances(cfg, route, timeout=timeout)
+    ms_of = {b: ms for b, code, n, ms in res}
+    healthy = sorted([b for b, code, n, ms in res if code == 200 and n], key=lambda b: ms_of[b])
+    _HEALTHY[kind] = healthy
+    if healthy:
+        _LAST_OK["instance"] = healthy[0]
+    for base, code, n, ms in res:
+        mark = "✅" if code == 200 and n else "❌"
+        log("   %s %-32s %s %2d 条 %5dms" % (mark, base.replace("https://", ""), code, n, ms))
+    log("   → 可用实例 %d/%d（%s）" % (len(healthy), len(res), kind))
+    return healthy
+
+
+def _order_for(route, cfg):
+    """本次 get 的尝试顺序：优先探测出的健康实例，其次上次成功者，再兜底全表。"""
+    kind = "keyword" if route.startswith("/weibo/keyword") else "general"
+    insts = list(cfg["lanes"]["reference"].get("rsshub_instances") or [])
+    healthy = _HEALTHY.get(kind) or []
+    order = [b for b in healthy if b in insts]
+    rest = [b for b in insts if b not in order]
+    last = _LAST_OK.get("instance")
+    if last in rest:                       # 上次成功的实例在健康表缺失时也要优先试一次
+        rest.remove(last)
+        order.append(last)
+    return kind, order + rest
+
+
+def get(route, cfg, timeout=12, with_time=False, max_try=3):
+    """按实例列表取一条路由，返回 {ok, instance, items, errors}
+
+    timeout 18→12、max_try 默认 3（2026-12-10）：实例大面积故障时全表轮换×超时
+    曾把单次运行拖到 17 分钟；健康表 + 尝试上限把最坏情况压回 3×12s/次。
+    """
+    kind, insts = _order_for(route, cfg)
+    tried = 0
+
+    import requests
+
+    errors = []
+    for base in insts:
+        if tried >= max_try:
+            errors.append("已达尝试上限 %d" % max_try)
+            break
+        tried += 1
+        url = base.rstrip("/") + route
+        try:
+            r = requests.get(url, timeout=timeout, headers={"User-Agent": _UA})
+        except Exception as e:
+            errors.append("%s → %r" % (base.split("//")[-1][:16], str(e)[:40]))
+            continue
+        if r.status_code != 200:
+            errors.append("%s → HTTP %s" % (base.split("//")[-1][:16], r.status_code))
+            continue
+        text = r.text
+        if "_waf_" in text[:400] or "<html" in text[:200].lower():
+            errors.append("%s → WAF/HTML" % base.split("//")[-1][:16])
+            continue
+        items = parse_rss(text, with_time=with_time)
+        if not items:
+            errors.append("%s → 0 条" % base.split("//")[-1][:16])
+            continue
+        _LAST_OK["instance"] = base
+        return {"ok": True, "instance": base, "items": items, "errors": errors}
+
+    return {"ok": False, "instance": None, "items": [], "errors": errors}
+    m = re.search(r"<%s[^>]*>(.*?)</%s>" % (name, name), raw, re.S)
+    if not m:
+        return ""
+    v = m.group(1)
+    v = re.sub(r"^<!\[CDATA\[|\]\]>$", "", v.strip())
+    return re.sub(r"\s+", " ", v).strip()
 
 
 def _tag(raw, name):
@@ -65,41 +149,6 @@ def parse_rss(xml_text, with_time=False):
         if item["title"] or item["text"]:
             items.append(item)
     return items
-
-
-def get(route, cfg, timeout=18, with_time=False):
-    """按实例列表取一条路由，返回 {ok, instance, items, errors}"""
-    insts = list((cfg["lanes"]["reference"].get("rsshub_instances") or []))
-    last = _LAST_OK.get("instance")
-    if last in insts:                      # 上次成功的实例优先
-        insts.remove(last)
-        insts.insert(0, last)
-
-    import requests
-
-    errors = []
-    for base in insts:
-        url = base.rstrip("/") + route
-        try:
-            r = requests.get(url, timeout=timeout, headers={"User-Agent": _UA})
-        except Exception as e:
-            errors.append("%s → %r" % (base.split("//")[-1][:16], str(e)[:40]))
-            continue
-        if r.status_code != 200:
-            errors.append("%s → HTTP %s" % (base.split("//")[-1][:16], r.status_code))
-            continue
-        text = r.text
-        if "_waf_" in text[:400] or "<html" in text[:200].lower():
-            errors.append("%s → WAF/HTML" % base.split("//")[-1][:16])
-            continue
-        items = parse_rss(text, with_time=with_time)
-        if not items:
-            errors.append("%s → 0 条" % base.split("//")[-1][:16])
-            continue
-        _LAST_OK["instance"] = base
-        return {"ok": True, "instance": base, "items": items, "errors": errors}
-
-    return {"ok": False, "instance": None, "items": [], "errors": errors}
 
 
 def probe_instances(cfg, route="/weibo/search/hot", timeout=12):
