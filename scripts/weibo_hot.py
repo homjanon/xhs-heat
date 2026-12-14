@@ -85,12 +85,12 @@ def _body(item):
     return t or clean_text(item.get("title") or "")
 
 
-def fetch_keyword(kw, cfg, timeout=20):
+def fetch_keyword(kw, cfg, timeout=12):
     route = cfg["lanes"]["reference"]["weibo"].get("route", "/weibo/keyword/") + kw
     return rss_util.get(route, cfg, timeout=timeout, with_time=True)
 
 
-def fetch_hot(cfg, timeout=20):
+def fetch_hot(cfg, timeout=12):
     route = cfg["lanes"]["reference"]["weibo"].get("hot_route", "/weibo/search/hot")
     return rss_util.get(route, cfg, timeout=timeout, with_time=True)
 
