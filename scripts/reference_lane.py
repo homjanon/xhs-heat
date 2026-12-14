@@ -386,6 +386,8 @@ def build(cfg, dict_obj, date=None):
     if lane.get("weibo", {}).get("enabled", True):
         try:
             import weibo_hot
+            import rss_util
+            rss_util.refresh_instances(cfg, "/weibo/keyword/半导体", "keyword", timeout=8)
             dyn = weibo_hot.pick_dynamic_keywords(concepts, cfg["lanes"]["reference"].get("weibo") or {})
             weibo = weibo_hot.build(cfg, dict_obj, date=date, dynamic=dyn)
             wb_break = weibo_hot.build_breakout(cfg, dict_obj)
@@ -394,6 +396,8 @@ def build(cfg, dict_obj, date=None):
     if lane.get("news", {}).get("enabled", True):
         try:
             import news_flow
+            import rss_util
+            rss_util.refresh_instances(cfg, "/cls/telegraph/watch", "general", timeout=8)
             news = news_flow.build(cfg, dict_obj, date=date)
         except Exception as e:
             news = {"ok": False, "by_asset": [], "note": "异常: %s" % truncate(str(e), 60)}
