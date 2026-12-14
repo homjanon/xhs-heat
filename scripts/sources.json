@@ -153,7 +153,7 @@
         "enabled": true,
         "note": "资金流：腾讯行情批量取 ETF 成交额，与自身 5 日均值比得量比"
       },
-      "rsshub_note": "2026-12-01 逐个实测 docs.rsshub.app/zh/guide/instances 的公共实例（19 个）：仅 isrss / slarker / ktachibana / virworks 可用；微博关键词只有 isrss 与 ktachibana 支持。按延迟排序",
+      "rsshub_note": "2026-12-10 起实例顺序由「运行前健康探测」动态决定（keyword/general 分别探测，按延迟排序，get 只打健康实例、每路由最多试 3 个×12s）。配置里的顺序只是初始值。实例现状快照：isrss 间歇挂、slarker/virworks 不支持微博关键词、rssforever/umzzz 长期 503、ktachibana 慢但全兼容",
       "weibo": {
         "enabled": true,
         "comment": "社媒侧：微博关键词搜索。2026-12-01 实测 15 词全部命中 ≥78%，无互动数（路由不给转发/评论/点赞）",
