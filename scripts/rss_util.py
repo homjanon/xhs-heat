@@ -152,22 +152,28 @@ def parse_rss(xml_text, with_time=False):
 
 
 def probe_instances(cfg, route="/weibo/search/hot", timeout=12):
-    """逐个实例实测某路由，返回 [(base, 状态, 条数, 耗时ms)]"""
+    """并发实测全部实例，返回 [(base, 状态, 条数, 耗时ms)]
+
+    并行（2026-12-10）：两次探测串行最坏 ~96s，并行压到 ~12s。每实例各 1 请求，不构成压力。
+    """
     import time
+    from concurrent.futures import ThreadPoolExecutor
 
     import requests
 
-    out = []
-    for base in cfg["lanes"]["reference"].get("rsshub_instances") or []:
-        url = base.rstrip("/") + route
+    insts = list(cfg["lanes"]["reference"].get("rsshub_instances") or [])
+
+    def one(base):
         t0 = time.time()
         try:
-            r = requests.get(url, timeout=timeout, headers={"User-Agent": _UA})
+            r = requests.get(base.rstrip("/") + route, timeout=timeout, headers={"User-Agent": _UA})
             items = parse_rss(r.text) if r.status_code == 200 else []
-            out.append((base, r.status_code, len(items), int((time.time() - t0) * 1000)))
-        except Exception as e:
-            out.append((base, "ERR", 0, int((time.time() - t0) * 1000)))
-    return out
+            return (base, r.status_code, len(items), int((time.time() - t0) * 1000))
+        except Exception:
+            return (base, "ERR", 0, int((time.time() - t0) * 1000))
+
+    with ThreadPoolExecutor(max_workers=min(len(insts), 6) or 1) as ex:
+        return list(ex.map(one, insts))
 
 
 if __name__ == "__main__":
