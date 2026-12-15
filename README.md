@@ -38,10 +38,10 @@
 | 抖音热榜可用且无需登录 | `iesdouyin` 200/50 条；字段 `word/hot_value/label`，名次取数组下标 |
 | 腾讯行情成交额在 f[37]（万元） | 与 f[35] 第三段（元）交叉验证一致 |
 | 小红书不可行 | 新号当天收到违规预警；461 账号级软封，换 IP/等冷却均无效。代码归档 `scripts/_archive/` |
-| 微博关键词可用 | `/weibo/keyword/:kw` 固定 10 条/词、不可分页；15 词命中资产率 78–100%（剔除「基金」公益噪声 10%、「消费」0%） |
+| 微博关键词可用 | `/weibo/keyword/:kw` 固定 10 条/词、不可分页；15 词命中资产率 78–100%（剔除「基金」公益噪声 10%、「消费」0%）；2026-12-09 再删 A股/科创50/创业板（宽基不聚焦），换 创新药/固态电池/白银；2026-12-15 删「红利」（娱乐噪声）、「美股」（泛指白搜），补 券商/英伟达 → 13 核心词 + 2 动态槽 |
 | 微博**无互动数** | 路由只给作者+正文+链接+时间，所以社媒侧没有「深度」维度 |
 | 财联社分类用英文 slug | `watch`/`fund`/`red`/`hk_us` 才能取到；中文（如「看盘」）返回 **503** |
-| RSSHub 实例可用性 | 19 个公共实例实测仅 4 个可用：isrss(1.4s) / slarker(2.0s) / ktachibana(8.6s) / virworks(2.0s)；微博关键词只 isrss 与 ktachibana 支持 |
+| RSSHub 实例可用性 | 2026-12-15 实测 24 实例：可用 keyword = woodland.cafe（12/12 稳）、peachyjoy.top（11/12，偶发连接错误）、ktachibana（跑 8–10 次后 429，Retry-After 30–60 分钟，仅兜底）；isrss/slarker/virworks/rssforever/umzzz 不可用；get 按健康实例轮询分摊 + 429 冷却拉黑 |
 | urllib 不能取含中文的路由 | `common.http_get` 对 `/weibo/keyword/半导体` 返回 0，改用 `requests`（自动 URL 编码）→ 200 |
 | RSS 链接必须反转义 | 财联社 `<link>` 是 `?os=web&amp;sv=8.7.9`，不转义则打开「出错了」（2301B 错误页 vs 77KB 正常页）；`rss_util.parse_rss` 已 `html.unescape` |
 

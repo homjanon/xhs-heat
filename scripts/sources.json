@@ -131,9 +131,11 @@
         }
       ],
       "rsshub_instances": [
+        "https://rsshub.woodland.cafe",
+        "https://rss.peachyjoy.top",
+        "https://rsshub.ktachibana.party",
         "https://rsshub.isrss.com",
         "https://hub.slarker.me",
-        "https://rsshub.ktachibana.party",
         "https://rsshub-balancer.virworks.moe",
         "https://rsshub.rssforever.com",
         "https://rsshub.umzzz.com"
@@ -153,28 +155,29 @@
         "enabled": true,
         "note": "资金流：腾讯行情批量取 ETF 成交额，与自身 5 日均值比得量比"
       },
-      "rsshub_note": "2026-12-10 起实例顺序由「运行前健康探测」动态决定（keyword/general 分别探测，按延迟排序，get 只打健康实例、每路由最多试 3 个×12s）。配置里的顺序只是初始值。实例现状快照：isrss 间歇挂、slarker/virworks 不支持微博关键词、rssforever/umzzz 长期 503、ktachibana 慢但全兼容",
+      "rsshub_note": "2026-12-10 起实例顺序由「运行前健康探测」动态决定（keyword/general 分别探测，按延迟排序，get 只打健康实例、每路由最多试 3 个×12s）。2026-12-15 实测新增可用 keyword 实例：rsshub.woodland.cafe（连续 12 词全 200、无 429）、rss.peachyjoy.top（11/12，偶发连接错误）；ktachibana 每小时约 8–10 次后 429（Retry-After 30–60 分钟）只作兜底，429 即按 Retry-After 本次运行拉黑；keyword 路由改为健康实例轮询分摊（3 台 → 每台 5 词左右）；isrss/slarker/virworks/rssforever/umzzz 均不可用",
       "weibo": {
         "enabled": true,
-        "comment": "社媒侧：微博关键词搜索。2026-12-01 实测 15 词全部命中 ≥78%，无互动数（路由不给转发/评论/点赞）",
+        "comment": "社媒侧：微博关键词搜索。2026-12-01 实测 15 词全部命中 ≥78%，无互动数（路由不给转发/评论/点赞）；2026-12-15 词表重构，每轮 13 核心词 + 2 动态槽 ≤15 词，3 台可用实例轮询分摊",
         "route": "/weibo/keyword/",
         "hot_route": "/weibo/search/hot",
         "interval_s": 1.2,
         "keywords": [
           "半导体",
-          "债基",
           "军工",
           "机器人",
           "算力",
-          "美股",
+          "券商",
+          "创新药",
+          "英伟达",
+          "债基",
           "港股",
-          "红利",
+          "恒生科技",
           "纳指",
           "比特币",
-          "恒生科技",
           "黄金"
         ],
-        "keywords_note": "2026-12-09 改为「核心词固定 + 动态槽」：核心 12 词保基线（半导体/债基/军工/机器人/算力/美股/港股/红利/纳指/比特币/恒生科技/黄金），动态 3 槽每日从概念热度 Top 补位（过滤标签噪声，如「固态电池」「稀土永磁」）；宽基指数（创业板/科创50/沪深300）已入 BROAD_IDS 不进任何榜",
+        "keywords_note": "2026-12-15 词表重构：删「红利」（实测 4 条里 2 条是「小纯/体坛/粉丝红利」娱乐噪声）、删「美股」（命中 US_BROAD 泛指，BROAD_IDS 展示层已排除，白搜 10 条）；补 券商/创新药/英伟达。核心 13 词固定保基线 + 动态 2 槽每日从概念热度 Top 补位（过滤标签噪声，如「固态电池」「稀土永磁」），每轮 ≤15 词；宽基指数（创业板/科创50/沪深300）已入 BROAD_IDS 不进任何榜",
         "pos_words": [
           "抄底",
           "加仓",
@@ -199,7 +202,7 @@
         ],
         "min_count": 3,
         "min_count_note": "单归属后 1–2 条的资产噪声太大，榜上只留 ≥3 条，其余进长尾",
-        "dynamic_slots": 3,
+        "dynamic_slots": 2,
         "dynamic_note": "动态词=当日两榜概念标签聚合 Top，过滤「概念/指数/融资/龙头」等噪声后按出现只数降序"
       },
       "news": {
@@ -210,12 +213,6 @@
             "id": "em_strategy",
             "name": "东财研报·策略",
             "route": "/eastmoney/report/strategyreport",
-            "kind": "report"
-          },
-          {
-            "id": "em_macro",
-            "name": "东财研报·宏观",
-            "route": "/eastmoney/report/macresearch",
             "kind": "report"
           },
           {
@@ -243,7 +240,7 @@
             "kind": "flash"
           }
         ],
-        "dropped": "华尔街见闻(/wallstreetcn/live 100条,命中43%)：与财联社重复度高，按 2026-12-01 决定不接",
+        "dropped": "华尔街见闻(/wallstreetcn/live 100条,命中43%)：与财联社重复度高，按 2026-12-01 决定不接；东财研报·宏观(/eastmoney/report/macresearch)：2026-12-15 取件失败，且 polo 认为用处不大、A股研报报喜不报忧，删（剩 5 源仍满足 ≥5）",
         "date_window_days": 2,
         "date_window_note": "研报会挂在列表里跨 4 天（实测 11-29~12-02），只保留 T-1 与 T，避免过期内容占榜"
       },

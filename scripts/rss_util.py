@@ -12,6 +12,7 @@ import html
 import re
 import sys
 import os
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -27,6 +28,26 @@ _LAST_OK = {"instance": None}
 # 健康实例表（2026-12-10 新增）：按用途（keyword/general）缓存本次运行探测出的可用实例。
 # 背景：isrss 一挂，15 个词 × 全实例轮换超时 = 898s（12-14 运行实测），是 17 分钟的根因。
 _HEALTHY = {}
+# 429 冷却：base -> 解封时间戳。ktachibana 限流后 Retry-After 常 30–60 分钟，本次运行内别再撞它。
+_BAN = {}
+# keyword 轮询游标（2026-12-15）：3 台可用实例时每词换下一台，15 词摊成每台 ~5 次，命中即止。
+_RR = {"cursor": 0}
+
+
+def _retry_after_s(raw, default=600):
+    """解析 Retry-After（秒数或 HTTP 日期），夹在 15s–2h，解析不了按 default。"""
+    if raw:
+        try:
+            return max(15, min(int(float(raw)), 7200))
+        except Exception:
+            try:
+                from email.utils import parsedate_to_datetime
+
+                dt = parsedate_to_datetime(raw)
+                return max(15, min(int(dt.timestamp() - time.time()), 7200))
+            except Exception:
+                pass
+    return default
 
 
 def refresh_instances(cfg, route, kind, timeout=8):
@@ -51,16 +72,24 @@ def refresh_instances(cfg, route, kind, timeout=8):
 
 
 def _order_for(route, cfg):
-    """本次 get 的尝试顺序：优先探测出的健康实例，其次上次成功者，再兜底全表。"""
+    """本次 get 的尝试顺序：健康实例优先（keyword 轮询分摊），429 冷却中的实例排最后。"""
     kind = "keyword" if route.startswith("/weibo/keyword") else "general"
     insts = list(cfg["lanes"]["reference"].get("rsshub_instances") or [])
-    healthy = _HEALTHY.get(kind) or []
-    order = [b for b in healthy if b in insts]
+    now = time.time()
+    healthy = [b for b in (_HEALTHY.get(kind) or []) if b in insts]
+    fresh = [b for b in healthy if _BAN.get(b, 0) <= now]
+    healthy = fresh or healthy
+    if kind == "keyword" and len(healthy) > 1:      # 每词换下一台，避免单台被 429
+        i = _RR["cursor"] % len(healthy)
+        _RR["cursor"] = i + 1
+        healthy = healthy[i:] + healthy[:i]
+    order = list(healthy)
     rest = [b for b in insts if b not in order]
     last = _LAST_OK.get("instance")
     if last in rest:                       # 上次成功的实例在健康表缺失时也要优先试一次
         rest.remove(last)
         order.append(last)
+    rest.sort(key=lambda b: 1 if _BAN.get(b, 0) > now else 0)   # 冷却中的排最后
     return kind, order + rest
 
 
@@ -69,6 +98,7 @@ def get(route, cfg, timeout=12, with_time=False, max_try=3):
 
     timeout 18→12、max_try 默认 3（2026-12-10）：实例大面积故障时全表轮换×超时
     曾把单次运行拖到 17 分钟；健康表 + 尝试上限把最坏情况压回 3×12s/次。
+    2026-12-15：keyword 路由按健康实例轮询；429 按 Retry-After 拉黑该实例（本次运行）。
     """
     kind, insts = _order_for(route, cfg)
     tried = 0
@@ -81,33 +111,33 @@ def get(route, cfg, timeout=12, with_time=False, max_try=3):
             errors.append("已达尝试上限 %d" % max_try)
             break
         tried += 1
+        short = base.split("//")[-1][:20]
         url = base.rstrip("/") + route
         try:
             r = requests.get(url, timeout=timeout, headers={"User-Agent": _UA})
         except Exception as e:
-            errors.append("%s → %r" % (base.split("//")[-1][:16], str(e)[:40]))
+            errors.append("%s → %s" % (short, type(e).__name__))
+            continue
+        if r.status_code == 429:
+            sec = _retry_after_s(r.headers.get("Retry-After"))
+            _BAN[base] = time.time() + sec
+            errors.append("%s → HTTP 429（冷却 %ds）" % (short, sec))
             continue
         if r.status_code != 200:
-            errors.append("%s → HTTP %s" % (base.split("//")[-1][:16], r.status_code))
+            errors.append("%s → HTTP %s" % (short, r.status_code))
             continue
         text = r.text
         if "_waf_" in text[:400] or "<html" in text[:200].lower():
-            errors.append("%s → WAF/HTML" % base.split("//")[-1][:16])
+            errors.append("%s → WAF/HTML" % short)
             continue
         items = parse_rss(text, with_time=with_time)
         if not items:
-            errors.append("%s → 0 条" % base.split("//")[-1][:16])
+            errors.append("%s → 0 条" % short)
             continue
         _LAST_OK["instance"] = base
         return {"ok": True, "instance": base, "items": items, "errors": errors}
 
     return {"ok": False, "instance": None, "items": [], "errors": errors}
-    m = re.search(r"<%s[^>]*>(.*?)</%s>" % (name, name), raw, re.S)
-    if not m:
-        return ""
-    v = m.group(1)
-    v = re.sub(r"^<!\[CDATA\[|\]\]>$", "", v.strip())
-    return re.sub(r"\s+", " ", v).strip()
 
 
 def _tag(raw, name):
@@ -167,6 +197,8 @@ def probe_instances(cfg, route="/weibo/search/hot", timeout=12):
         t0 = time.time()
         try:
             r = requests.get(base.rstrip("/") + route, timeout=timeout, headers={"User-Agent": _UA})
+            if r.status_code == 429:          # 探测到限流就直接记冷却，本次运行不再撞它
+                _BAN[base] = time.time() + _retry_after_s(r.headers.get("Retry-After"))
             items = parse_rss(r.text) if r.status_code == 200 else []
             return (base, r.status_code, len(items), int((time.time() - t0) * 1000))
         except Exception:

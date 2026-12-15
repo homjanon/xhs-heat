@@ -107,8 +107,8 @@ def main():
     ref = cfg["lanes"]["reference"]
     wb = ref.get("weibo") or {}
     kws = wb.get("keywords") or []
-    check("微博词表 10–20 个", 10 <= len(kws) <= 20, "%d 个" % len(kws))
-    check("微博词表无歧义词", not any(k in ("基金", "消费", "股票", "市场") for k in kws))
+    check("微博核心词 12–15 个", 12 <= len(kws) <= 15, "%d 个" % len(kws))
+    check("微博词表无歧义词", not any(k in ("基金", "消费", "股票", "市场", "红利", "美股") for k in kws))
     check("微博多空词表非空", bool(wb.get("pos_words")) and bool(wb.get("neg_words")))
     nw = ref.get("news") or {}
     check("消息面源 ≥5 个", len(nw.get("feeds") or []) >= 5, "%d 个" % len(nw.get("feeds") or []))
