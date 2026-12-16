@@ -17,6 +17,13 @@ v2（2026-12-02）三处修正：
      导致榜单永远是 A股大盘/创业板/科创50 这几个，且计数虚高 2–3 倍）
   3. 保留 pool（标题+归属+机构+来源）供 LLM 提「今日主题」；词典认不出的
      热点词（稀土永磁/华为产业链/MLCC）由主题层补上，不再静默丢弃
+v3（2026-12-16，polo 决策）收紧单归属，治「铜/机器人被综述误伤」：
+  - 研报（kind=report）**一律只认标题命中**（强别名），正文罗列板块再多也不算
+  - 快讯/加红：标题有强别名命中→只在标题命中资产里选；标题没有→必须「强别名合计提及≥3 次
+    且有强命中的候选资产≤2 个」才归属，否则无归属进主题池
+  - 弱别名（有色/国产替代/利率/恒生/医药/国防/IDC/老黄/大饼/马斯克）不能单独定归属
+    （别名表不动，微博口语仍用）
+  - sample 带 hit（命中别名×次数）与围绕命中位置截取的正文片段，页面可核对「为什么归它」
 """
 
 import os
@@ -32,10 +39,67 @@ import rss_util  # noqa: E402
 from common import DATA_DIR, log, now_cn, read_json, write_json  # noqa: E402
 
 SNAP_DIR = os.path.join(DATA_DIR, "news")
-CALIBER = "single_v2"      # 2026-12-02 起：日期窗 + 单归属。口径变了就不算环比
+CALIBER = "single_v3"      # 2026-12-16 起：研报只认标题 + 快讯正文门槛 + 弱别名不定归属。口径变了不算环比
 BJ = timezone(timedelta(hours=8))
 
 INST_RE = re.compile(r"^[\[【]([^\]】]{2,12})[\]】]\s*")
+
+
+def _ev_score(rec):
+    """证据分：最长强别名长度系数 × 强命中次数 × 0.9 × 标题命中 1.6 × 泛指 0.25"""
+    from asset_dict import BROAD_IDS
+
+    lf = max(rec["longest"] - 1, 1)
+    sc = lf * rec["strong"] * 0.9 * (1.6 if rec["title_aliases"] else 1.0)
+    if rec["id"] in BROAD_IDS:
+        sc *= 0.25
+    return sc
+
+
+def _attribute(adict, text, title, kind):
+    """单归属（v3）：返回 (选中的 ev 记录 或 None, 全部 ev 字典)"""
+    ev = adict.news_evidence(text, title)
+    if not ev:
+        return None, ev
+    # ① 标题命中（强别名）优先：只在标题命中的资产里选
+    th = [r for r in ev.values() if r["title_aliases"]]
+    if th:
+        return max(th, key=lambda r: (_ev_score(r), r["strong"])), ev
+    # ② 研报：标题没命中 → 不归属（综述/周报/日报不硬塞给某个板块）
+    if kind == "report":
+        return None, ev
+    # ③ 快讯：仅凭正文时要有足够证据——强别名合计 ≥3 次 且 有强命中的候选资产 ≤2 个
+    strongs = [r for r in ev.values() if r["strong"] > 0]
+    if not strongs:
+        return None, ev
+    best = max(strongs, key=lambda r: (_ev_score(r), r["strong"]))
+    if best["strong"] >= 3 and len(strongs) <= 2:
+        return best, ev
+    return None, ev
+
+
+def _hit_preview(ev, body):
+    """返回 (命中标记 '别名×次数', 围绕命中处的正文片段)"""
+    aliases = ev.get("aliases") or {}
+    if not aliases:
+        return "", body[:240]
+    # 优先展示标题命中的别名，否则取命中次数最多的别名
+    alias = None
+    for a in sorted(ev.get("title_aliases") or []):
+        if aliases.get(a):
+            alias = a
+            break
+    if not alias:
+        alias = max(aliases.items(), key=lambda kv: kv[1])[0]
+    cnt = aliases.get(alias, 0)
+    low = body.lower()
+    i = low.find(alias.lower())
+    if i < 0:
+        return "%s×%d" % (alias, cnt), body[:240]
+    s = max(0, i - 70)
+    e = min(len(body), i + len(alias) + 130)
+    snip = ("…" if s > 0 else "") + body[s:e] + ("…" if e < len(body) else "")
+    return "%s×%d" % (alias, cnt), snip
 
 
 def _pub_dt(raw):
@@ -143,14 +207,19 @@ def build(cfg, adict, date=None, limit_feeds=None):
                 continue
             seen.add(k)
 
-            # ② 单归属：只算给最贴切的一个资产；认不出的不进资产榜，但仍进主题池
-            aid, _score, _cands = adict.pick_primary(title + " " + text, title)
+            # ② 单归属（v3）：研报只认标题；快讯标题优先+正文门槛；认不出的进主题池
+            kind = f.get("kind", "flash")
+            best, _ev = _attribute(adict, title + " " + text, title, kind)
+            aid = best["id"] if best else None
             inst = _institution(title)
+            body_clean = clean_body(text, INST_RE.sub("", title))
+            hit_txt, snip = _hit_preview(best, body_clean) if best else ("", body_clean[:240])
             sample = {
                 "title": INST_RE.sub("", title)[:100] or title[:100],
-                "text": clean_body(text, INST_RE.sub("", title))[:240],
+                "text": snip,
+                "hit": hit_txt,
                 "src": f["name"],
-                "kind": f.get("kind", "flash"),
+                "kind": kind,
                 "time": _publish_time(it.get("pub")),
                 "inst": inst,
                 "url": it.get("link") or "",

@@ -108,6 +108,11 @@ BROAD_IDS = {"CN_BROAD_A", "US_BROAD",
              "STAR50_588000",   # 科创50
              "CSI300_510300"}   # 沪深300
 
+# 新闻侧弱别名（2026-12-16，polo）：别名表不动——微博里「老黄/大饼/马斯克」这类口语还要用；
+# 但新闻归属不能只凭这些泛词定归属（有色≠铜、国产替代≠半导体、利率≠存款、恒生≠港股中概、
+# 医药≠创新药、国防≠军工、IDC 是调研机构、马斯克≠特斯拉）。微博仍走 pick_primary()，不受影响。
+WEAK_ALIASES = {"有色", "国产替代", "利率", "恒生", "医药", "国防", "idc", "老黄", "大饼", "马斯克"}
+
 
 class AssetDict:
     def __init__(self, dict_path=DEFAULT_DICT_PATH):
@@ -184,6 +189,59 @@ class AssetDict:
             if score > best_score:
                 best, best_score = x["id"], score
         return best, best_score, len(cands)
+
+    # ------------------------------------------------------------------
+    def news_evidence(self, text, title=""):
+        """新闻归属证据（2026-12-16）：按资产聚合**所有别名**的掩码后命中次数。
+
+        与 match() 的差别（不动 match/pick_primary，微博侧行为不变）：
+          - 计数用「掩码后命中」（最长别名优先，不重复计「机器人」+「人形机器人」）
+          - 每个资产统计 strong（强别名）/ weak（弱别名，见 WEAK_ALIASES）/ title_aliases（标题里命中的强别名）
+        返回 {asset_id: {id, strong, weak, title_aliases(set), aliases(Counter), longest}}
+        """
+        t = norm_text(text or "")
+        if not t:
+            return {}
+        tt = norm_text(title or "")
+        mask = bytearray(len(t))
+        ev = {}
+        for na in self.sorted_aliases:
+            L = len(na)
+            start = 0
+            while True:
+                idx = t.find(na, start)
+                if idx < 0:
+                    break
+                start = idx + 1
+                if any(mask[idx:idx + L]):
+                    continue
+                for i in range(idx, idx + L):
+                    mask[i] = 1
+                asset_id, alias_raw = self.alias_map[na]
+                rule = RULES.get(asset_id)
+                if rule:
+                    if asset_id == "AI_ETF":
+                        # 新闻侧（2026-12-16）：算力/人工智能ETF 与 英伟达/CPO 各有自己的别名，
+                        # 不再用「正文出现一次英伟达」把算力稿改判走；谁最贴切由证据分竞争决定
+                        target = asset_id
+                    else:
+                        target, _conf = self._apply_rule(rule, t, asset_id)
+                    if target == "SKIP":
+                        continue
+                    asset_id = target
+                r = ev.setdefault(asset_id, {"id": asset_id, "strong": 0, "weak": 0,
+                                             "title_aliases": set(), "aliases": Counter(),
+                                             "longest": 0})
+                weak = alias_raw.lower() in WEAK_ALIASES
+                if weak:
+                    r["weak"] += 1
+                    continue
+                r["strong"] += 1
+                r["aliases"][alias_raw] += 1
+                r["longest"] = max(r["longest"], len(na))
+                if na and na in tt:
+                    r["title_aliases"].add(alias_raw)
+        return ev
 
     def match(self, text):
         """
