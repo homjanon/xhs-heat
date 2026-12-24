@@ -201,6 +201,14 @@ h2 .n{font-size:12px;color:var(--ink3);font-weight:400}
 .h-up{color:var(--up)} .h-down{color:var(--down)} .h-mix{color:var(--amber)} .h-flat{color:var(--ink3)}
 .hspark{display:inline-flex;align-items:flex-end;gap:2px;height:15px;vertical-align:middle;margin-left:auto}
 .theme .hpill{font-size:10px}
+.chips .c.concept{display:inline-flex;flex-direction:column;align-items:flex-start;border-radius:12px;padding:5px 12px 5px 22px;line-height:1.5}
+.chips .c.concept::before{top:15px}
+.chips .c.concept .cl1{display:inline-flex;align-items:baseline;flex-wrap:wrap}
+.chips .c.concept .histline{margin-top:2px;font-size:10.5px;gap:2px 5px}
+.chips .c.concept .hpill{font-size:10px;line-height:1.45}
+.chips .c.concept .hchg{font-size:10px}
+.chips .c.concept .hspark{height:12px;margin-left:6px}
+.chips .c.concept .hspark i{margin-left:0;font-size:0}
 
 /* ---------- expandable detail ---------- */
 tr.detail>td{background:#fbfbf9;padding:2px 12px 12px}
@@ -484,7 +492,7 @@ footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);font-si
     <p>东财研报·策略（50 条）+ 财联社电报（看盘/基金/加红，各 15 条）+ Readhub 财经快讯（30 条），去重后约 125 条，覆盖 30+ 个资产、40+ 家机构。实测资产命中率：研报策略 88%、财联社看盘 80%、基金 73%、加红 67%、Readhub 47%。东财研报·宏观 2026-12-15 删（取件失败，且研报报喜不报忧、边际信息少）。</p>
     <p>指标三个：<strong>条数</strong>（24h 内被报道次数）、<strong>机构数</strong>（几家券商在写）、<strong>重要快讯</strong>（财联社编辑标红的电报；标红=重要程度标记，不是风险警示）。</p>
     <p style="color:var(--ink3);font-size:12.5px">单归属口径（2026-12-16 收紧）：一条消息只算给一个最贴切资产——<strong>研报只认标题命中</strong>；快讯标题有命中优先，标题没有则要求命中别名合计 ≥3 次且候选资产 ≤2 个，否则进主题池。泛词（有色/国产替代/利率/恒生/医药/国防等）不能单独定归属；展开条目会显示「命中 别名×次数」和命中处上下文。</p>
-    <p style="color:var(--ink3);font-size:12.5px">热迹提示（2026-12-24）：资产行下显示「连 N 天前 5 / 名次 ↑↓ / 升温·降温」+ 近 9 日条数迷你柱（消息面、微博各按本表口径，不混算）；主题卡显示连续上榜天数与消息 / 微博较昨（双升=升温、双降=降温、一升一降=分化）。连榜统一从 2026-12-16 口径起算，回看上限 30 天。</p>
+    <p style="color:var(--ink3);font-size:12.5px">热迹提示（2026-12-24）：资产行下显示「连 N 天前 5 / 名次 ↑↓ / 升温·降温」+ 近 9 日条数迷你柱（消息面、微博各按本表口径，不混算）；概念热度 chips 同一套（按只数榜内名次）；主题卡显示连续上榜天数与消息 / 微博较昨（双升=升温、双降=降温、一升一降=分化）。连榜统一从 2026-12-16 口径起算，回看上限 30 天。</p>
     <p style="color:var(--ink3);font-size:12.5px">刻意不接华尔街见闻（100 条/次，命中 43%）——与财联社重复度高，边际信息少。<br>「消息面」是被报道次数，「社媒」是被讨论次数，单位不同，<strong>不做加法</strong>。</p>
 
     <h3>ETF 资金流</h3>
@@ -934,7 +942,10 @@ function renderReference(d){
       + ((c.avg_chg>0?"+":"")+c.avg_chg.toFixed(2)+"%")+'</i>';
     const am = (c.assets&&c.assets.length) ? '<span class="tagx">'+c.assets.map(ESC).join("/")+'</span>' : '';
     const rank = i<3 ? " top" : (i<8 ? " warm" : "");     // 信号灯：前3红、4-8琥珀
-    return '<span class="c'+rank+'" title="'+ESC((c.stocks||[]).join("、"))+'">'+ESC(c.name)+am+'<i>'+c.count+' 只</i>'+chg+'</span>';
+    return '<span class="c'+rank+' concept" title="'+ESC((c.stocks||[]).join("、"))+'">'
+      + '<span class="cl1">'+ESC(c.name)+am+'<i>'+c.count+' 只</i>'+chg+'</span>'
+      + _assetHist(c)
+      + '</span>';
   }).join("") : '<div class="hint">本期无概念数据</div>';
 
   const tr = ref.trends||{};

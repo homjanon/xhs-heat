@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 xhs-heat · hist_flow.py
-资产「连榜/名次/升温降温」与今日主题「连续上榜/升温降温」的回算（2026-12-24）
+资产 / 概念「连榜/名次/升温降温」与今日主题「连续上榜/升温降温」的回算（2026-12-24）
 
 数据来源：docs/daily/<date>.json（每天完整 payload，含参考车道两条资产榜与 themes）。
 不新增采集、不新增接口；构建时现算并写回 latest.json / daily/<date>.json，往期浏览也能看当时状态。
@@ -66,9 +66,9 @@ def _rank_map(rows):
     """{asset_id: (rank, count)}，rank 为表内行序（1 起）"""
     m = {}
     for i, r in enumerate(rows or [], 1):
-        aid = r.get("id")
-        if aid:
-            m[aid] = (i, int(r.get("count") or 0))
+        key = r.get("id") or r.get("name")
+        if key:
+            m[key] = (i, int(r.get("count") or 0))
     return m
 
 
@@ -83,7 +83,7 @@ def _annotate_board(rows, kind, hist_maps, hist_dates, avail_days):
     spark_len = min(SPARK_DAYS, len(all_maps))
 
     for rank, r in enumerate(rows, 1):
-        aid = r.get("id")
+        aid = r.get("id") or r.get("name")
         count = int(r.get("count") or 0)
         prev = maps[0].get(aid) if maps else None
         prev_rank = prev[0] if prev else None
@@ -286,6 +286,12 @@ def annotate(ref, date, daily_dir=None, since=STREAK_SINCE, lookback=LOOKBACK_MA
             continue
         hist_maps = [_rank_map(_board(r, kind)) for _, r in refs]
         _annotate_board(rows, kind, hist_maps, hist_dates, avail_days)
+
+    # 概念热度（2026-12-24 追加）：reference.concepts 按只数排序，规则同资产榜
+    concepts = ref.get("concepts")
+    if isinstance(concepts, list) and concepts:
+        c_maps = [_rank_map(r.get("concepts") or []) for _, r in refs]
+        _annotate_board(concepts, "concepts", c_maps, hist_dates, avail_days)
 
     themes = ref.get("themes")
     if isinstance(themes, list) and themes:
