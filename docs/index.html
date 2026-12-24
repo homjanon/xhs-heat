@@ -191,6 +191,17 @@ h2 .n{font-size:12px;color:var(--ink3);font-weight:400}
 .aibox li{font-size:12.5px;line-height:1.75;color:var(--ink2)}
 .aim{margin-top:6px;font-size:11.5px;color:var(--ink4)}
 
+/* ---------- 连榜 / 轨迹提示（2026-12-24） ---------- */
+.histline{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px;margin-top:3px;font-size:11px;line-height:1.35}
+.hpill{display:inline-block;padding:0 5px;border-radius:99px;font-size:10.5px;line-height:1.55;font-weight:500;white-space:nowrap}
+.hpill.heat{background:var(--heat-soft);color:var(--heat)}
+.hpill.amber{background:var(--amber-soft);color:var(--amber)}
+.hpill.gray{background:var(--gray-soft);color:var(--ink3)}
+.hchg{font-size:10.5px;white-space:nowrap;font-weight:500}
+.h-up{color:var(--up)} .h-down{color:var(--down)} .h-mix{color:var(--amber)} .h-flat{color:var(--ink3)}
+.hspark{display:inline-flex;align-items:flex-end;gap:2px;height:15px;vertical-align:middle;margin-left:auto}
+.theme .hpill{font-size:10px}
+
 /* ---------- expandable detail ---------- */
 tr.detail>td{background:#fbfbf9;padding:2px 12px 12px}
 .dlist{list-style:none;margin:0;padding:0}
@@ -473,6 +484,7 @@ footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);font-si
     <p>东财研报·策略（50 条）+ 财联社电报（看盘/基金/加红，各 15 条）+ Readhub 财经快讯（30 条），去重后约 125 条，覆盖 30+ 个资产、40+ 家机构。实测资产命中率：研报策略 88%、财联社看盘 80%、基金 73%、加红 67%、Readhub 47%。东财研报·宏观 2026-12-15 删（取件失败，且研报报喜不报忧、边际信息少）。</p>
     <p>指标三个：<strong>条数</strong>（24h 内被报道次数）、<strong>机构数</strong>（几家券商在写）、<strong>重要快讯</strong>（财联社编辑标红的电报；标红=重要程度标记，不是风险警示）。</p>
     <p style="color:var(--ink3);font-size:12.5px">单归属口径（2026-12-16 收紧）：一条消息只算给一个最贴切资产——<strong>研报只认标题命中</strong>；快讯标题有命中优先，标题没有则要求命中别名合计 ≥3 次且候选资产 ≤2 个，否则进主题池。泛词（有色/国产替代/利率/恒生/医药/国防等）不能单独定归属；展开条目会显示「命中 别名×次数」和命中处上下文。</p>
+    <p style="color:var(--ink3);font-size:12.5px">热迹提示（2026-12-24）：资产行下显示「连 N 天前 5 / 名次 ↑↓ / 升温·降温」+ 近 9 日条数迷你柱（消息面、微博各按本表口径，不混算）；主题卡显示连续上榜天数与消息 / 微博较昨（双升=升温、双降=降温、一升一降=分化）。连榜统一从 2026-12-16 口径起算，回看上限 30 天。</p>
     <p style="color:var(--ink3);font-size:12.5px">刻意不接华尔街见闻（100 条/次，命中 43%）——与财联社重复度高，边际信息少。<br>「消息面」是被报道次数，「社媒」是被讨论次数，单位不同，<strong>不做加法</strong>。</p>
 
     <h3>ETF 资金流</h3>
@@ -674,6 +686,47 @@ function renderNewcomers(d){
     : '<div class="hint">本期无新面孔。</div>';
 }
 
+function _hdirWord(d){
+  return {up:"升温", down:"降温", flat:"持平", heating:"升温", cooling:"降温", mixed:"分化"}[d] || "";
+}
+function _hdirCls(d){
+  return (d==="up"||d==="heating") ? "h-up" : ((d==="down"||d==="cooling") ? "h-down" : (d==="mixed" ? "h-mix" : "h-flat"));
+}
+function _spark(series, dir){
+  const arr = series || [];
+  if(!arr.length) return "";
+  const vals = arr.map(function(x){ return Number(x[1]) || 0; });
+  const max = Math.max.apply(null, vals) || 1;
+  const lastColor = (dir==="up"||dir==="heating") ? "var(--up)"
+    : ((dir==="down"||dir==="cooling") ? "var(--down)" : "var(--ink4)");
+  const bars = vals.map(function(v,i){
+    const h = Math.max(2, Math.round(v / max * 15));
+    const col = (i === vals.length-1) ? lastColor : "var(--line)";
+    return '<i style="display:block;width:4px;height:'+h+'px;border-radius:1px;background:'+col+'"></i>';
+  }).join("");
+  const tip = arr.map(function(x){ return (x[0]||"")+" "+x[1]; }).join(" · ");
+  return '<span class="hspark" title="'+ESC(tip)+'">'+bars+'</span>';
+}
+function _assetHist(x){
+  const h = x.hist;
+  if(!h) return "";
+  const parts = [];
+  if(h.streak >= 1){
+    const since = (STATE.latest && STATE.latest.reference && STATE.latest.reference.hist) || {};
+    const tip = (h.streak_capped
+      ? "口径切换以来（"+((since.available_days)||h.streak)+" 天）每日都在前 5"
+      : "连续 "+h.streak+" 天排前 5") + "；近 7 日 "+h.top5_7+" 次前 5";
+    const cls = h.streak>=5 ? "heat" : (h.streak>=3 ? "amber" : "gray");
+    parts.push('<span class="hpill '+cls+'" title="'+ESC(tip)+'">'+(h.streak===1 ? "新进前5" : ("连"+h.streak+"天前5"))+'</span>');
+  }
+  if(h.prev_rank!=null && h.rank_delta!=null && h.rank_delta!==0){
+    parts.push('<span class="hchg '+((h.rank_delta>0)?"h-up":"h-down")+'">'+((h.rank_delta>0)?"↑":"↓")+Math.abs(h.rank_delta)+'位</span>');
+  }
+  const w = _hdirWord(h.dir);
+  if(w) parts.push('<span class="hchg '+_hdirCls(h.dir)+'">'+w+'</span>');
+  return parts.length ? '<div class="histline">'+parts.join("")+_spark(h.series, h.dir)+'</div>' : "";
+}
+
 function renderReference(d){
   const ref = d.reference||{};
   const gate = ref.gate||{};
@@ -713,10 +766,22 @@ function renderReference(d){
   $("#themeList").innerHTML = themes.length ? themes.map(function(t,i){
     const tcls = i<3 ? " hot" : " warm";                       // 信号灯：前3红、4-6琥珀
     const tone = ' <span class="tone '+(t.tone==="偏多"?"duo":(t.tone==="偏空"?"kong":"zhong"))+'">'+ESC(t.tone||"中性")+'</span>';
-    const meta = [t.count+" 条",
+    const h = t.hist || {};
+    const dcm = (h.delta_count==null) ? "" : "("+(h.delta_count>0?"+":"")+h.delta_count+")";
+    const dwm = (h.delta_weibo==null) ? "" : "("+(h.delta_weibo>0?"+":"")+h.delta_weibo+")";
+    const wbTxt = (t.weibo || h.prev_weibo!=null) ? ("微博 "+(t.weibo||0)+dwm) : "";
+    const meta = [t.count+" 条"+dcm,
                   (t.inst_count? t.inst_count+" 机构" : ""),
-                  (t.weibo? "微博 "+t.weibo : "")]
+                  wbTxt]
                  .filter(Boolean).join(" · ");
+    let hb = "";
+    if(h.streak){
+      const hcls = h.streak>=5 ? "heat" : (h.streak>=3 ? "amber" : "gray");
+      const htip = h.streak_capped ? "口径切换以来每日都在主题榜" : ("连续 "+h.streak+" 天上榜");
+      hb += '<span class="hpill '+hcls+'" title="'+ESC(htip)+'">'+(h.streak===1 ? "今日新主题" : ("连"+h.streak+"天上榜"))+'</span>';
+    }
+    const hdir = _hdirWord(h.dir);
+    if(hdir) hb += '<span class="hchg '+_hdirCls(h.dir)+'">'+hdir+'</span>';
     const items = (t.samples||[]).map(function(x){
       const href = x.url ? '<a href="'+HREF(x.url)+'" target="_blank" rel="noopener noreferrer">'+ESC(x.title)+'</a>'
                          : ESC(x.title);
@@ -725,7 +790,7 @@ function renderReference(d){
         + (x.text? '<div class="bd">'+ESC(x.text)+'</div>' : '')+'</li>';
     }).join("");
     return '<div class="theme'+tcls+'">'
-      + '<div class="th"><span class="tword">'+ESC(t.word)+'</span>'+tone
+      + '<div class="th"><span class="tword">'+ESC(t.word)+'</span>'+tone+hb
       + '<span class="tmeta">'+ESC(meta)+'</span></div>'
       + '<div class="twhy">'+ESC(t.why)+'</div>'
       + '<ul class="tsamples hidden">'+items+'</ul>'
@@ -755,7 +820,7 @@ function renderReference(d){
     const dcls = (x.delta>0) ? "up-pct" : (x.delta<0 ? "down-pct" : "");
     return '<tr><td class="rk0">'+(i+1)+'</td>'
       + '<td><span class="nm">'+ESC(x.name)+'</span>'
-      + (x.important?'<span class="badge amber">重要 ×'+x.important+'</span>':'')+'</td>'
+      + (x.important?'<span class="badge amber">重要 ×'+x.important+'</span>':'')+_assetHist(x)+'</td>'
       + '<td class="num">'+x.count+'</td>'
       + '<td class="num">'+(x.inst_count||0)+'</td>'
       + '<td class="num '+dcls+'">'+d+'</td>'
@@ -779,7 +844,7 @@ function renderReference(d){
     const dcls = (x.delta>0) ? "up-pct" : (x.delta<0 ? "down-pct" : "");
     const tone = '<span class="'+(x.tone==="偏多"?"up-pct":(x.tone==="偏空"?"down-pct":"rk0"))+'">'+ESC(x.tone||"中性")+'</span>';
     return '<tr><td class="rk0">'+(i+1)+'</td>'
-      + '<td><span class="nm">'+ESC(x.name)+'</span></td>'
+      + '<td><span class="nm">'+ESC(x.name)+'</span>'+_assetHist(x)+'</td>'
       + '<td class="num">'+x.count+'</td>'
       + '<td class="num">'+tone+'</td>'
       + '<td class="num '+dcls+'">'+d+'</td></tr>'

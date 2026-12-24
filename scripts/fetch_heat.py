@@ -473,6 +473,11 @@ def run(args):
         try:
             ref = reference_lane.build(cfg, adict)
             ref["generated_at"] = now_cn().isoformat(timespec="seconds")
+            try:
+                import hist_flow
+                hist_flow.annotate(ref, date)
+            except Exception as e:
+                log("  ⚠️ 连榜趋势回算跳过：%s" % str(e)[:80])
         except Exception as e:
             ref = {"ok": False, "note": "异常: %s" % truncate(str(e), 120)}
             log("  ⚠️ 对照车道异常，不影响主榜：%s" % e)
@@ -579,6 +584,13 @@ def run_reference_only(cfg, date, args, t0):
         ref = llm_summary.enrich(cfg, ref, date)
     except Exception as e:
         log("  ⚠️ LLM 增强跳过：%s" % str(e)[:60])
+
+    # 连榜/名次/升温降温 + 主题连续天数：从 docs/daily 历史回算（2026-12-24）
+    try:
+        import hist_flow
+        hist_flow.annotate(ref, date)
+    except Exception as e:
+        log("  ⚠️ 连榜趋势回算跳过：%s" % str(e)[:80])
 
     # 资产事件已于 2026-12-09 停用：三条规则复述的都是其他区块已有的信息
     # （评估见 polish/评审记录）；出圈事件（breakouts）照常入库，见 douyin_hot.record_breakouts
