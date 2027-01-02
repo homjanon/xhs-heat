@@ -4,6 +4,11 @@ name: publish
 #   1) Cloudflare Worker qdii-dispatch 心跳 → workflow_dispatch（mode=reference-only, collect=skip）
 #   2) 手动补跑：gh workflow run publish.yml -f mode=reference-only -f collect=skip
 #   3) push inbox/** → 只处理不采集（小红书已放弃，仅保留给本地导入的历史数据）
+#
+# 交易日门控（2027-01-02，参照 xiaoxu-fear）：
+#   Worker 每天（含周末/法定假期）都会 dispatch；本 workflow 在 checkout 后先查交易日历，
+#   非交易日 trade=0 → 安装依赖/抓数/清理/提交全部 skip（job 绿色、无产物提交、页面沿用上一交易日）。
+#   手动强制：-f force=true（自动调度不得传）
 on:
   push:
     paths:
@@ -25,6 +30,11 @@ on:
         default: "skip"
         type: choice
         options: ["skip", "run"]
+      force:
+        description: "强制运行：忽略交易日门控（非交易日补跑/手动测试用；自动调度不得传）"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -48,13 +58,24 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: 判断交易日（非交易日自动跳过）
+        id: gate
+        run: |
+          ARGS="--github-out"
+          if [ -n "${{ inputs.date }}" ]; then ARGS="$ARGS --date ${{ inputs.date }}"; fi
+          if [ "${{ inputs.force }}" = "true" ]; then ARGS="$ARGS --force"; fi
+          python scripts/trade_calendar.py $ARGS
+
       - name: 安装依赖
+        if: steps.gate.outputs.trade == '1'
         run: pip install --quiet -r requirements.txt
 
       - name: Smoke test（配置/词典/prompt 守门，不联网）
+        if: steps.gate.outputs.trade == '1'
         run: python scripts/smoke_test.py
 
       - name: 处理并发布
+        if: steps.gate.outputs.trade == '1'
         env:
           AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -73,9 +94,11 @@ jobs:
           fi
 
       - name: 存储清理（到期/超量，只动 inbox 与产物目录）
+        if: steps.gate.outputs.trade == '1'
         run: python scripts/retention.py
 
       - name: 提交产物
+        if: steps.gate.outputs.trade == '1'
         run: |
           set -e
           git config user.name  "xhs-heat-bot"
@@ -97,6 +120,11 @@ jobs:
         run: |
           {
             echo "### 本轮结果"
+            echo ""
+            echo "交易日门控：trade=${{ steps.gate.outputs.trade }} · 目标日 ${{ steps.gate.outputs.date }}"
+            if [ "${{ steps.gate.outputs.trade }}" != "1" ]; then
+              echo "非交易日已跳过（如需强制运行：workflow_dispatch 勾选 force=true）"
+            fi
             echo ""
             if [ -f /tmp/llm_usage.txt ]; then
               echo "#### LLM 用量"

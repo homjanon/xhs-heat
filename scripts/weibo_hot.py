@@ -26,7 +26,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import rss_util  # noqa: E402
-from common import DATA_DIR, log, now_cn, write_json  # noqa: E402
+from common import DATA_DIR, log, now_cn, prev_snapshot_date, read_json, write_json  # noqa: E402
 
 SNAP_DIR = os.path.join(DATA_DIR, "weibo")
 CALIBER = "single_v2"      # 单归属 + 指纹去重；口径变了不参与基线
@@ -247,12 +247,11 @@ def build(cfg, adict, date=None, limit_keywords=None, dynamic=None):
                     "notes": len(notes), "fetched_at": now_cn().isoformat(timespec="seconds")},
                    indent=None)
 
-    # 昨日对比
+    # 上期对比（2027-01-02 交易日门控：非交易日不产出，取上一份实际存在的快照，如周一对比周五）
     prev = None
-    p = os.path.join(SNAP_DIR, "%s.json" % _yesterday(date))
-    if os.path.exists(p):
-        from common import read_json
-        prev = read_json(p)
+    prev_date = prev_snapshot_date(SNAP_DIR, date)
+    if prev_date:
+        prev = read_json(os.path.join(SNAP_DIR, "%s.json" % prev_date))
     prev_map = ((prev or {}).get("by_asset") or {}) if (prev or {}).get("caliber") == CALIBER else {}
     for r in rows:
         old = (prev_map.get(r["id"]) or {}).get("count")
@@ -295,11 +294,6 @@ def _fmt_time(raw):
     except Exception:
         return ""
 
-
-def _yesterday(date):
-    from datetime import date as _d
-    from datetime import timedelta
-    return (_d.fromisoformat(date) - timedelta(days=1)).isoformat()
 
 
 def build_breakout(cfg, adict):

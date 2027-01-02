@@ -13,7 +13,7 @@
 
 ---
 
-## 一、页面内容（每天 20:10 自动更新）
+## 一、页面内容（交易日 20:10 自动更新）
 
 | 区块 | 指标 | 数据源 |
 |---|---|---|
@@ -155,14 +155,20 @@ Heat = 100 × (0.45·广度 + 0.35·深度 + 0.20·动量)
 
 ## 六、每天怎么跑
 
-**已定时**：Cloudflare Worker `qdii-dispatch` 的 **20:10** 槽位（含周末）触发 `publish.yml`，
-自动走「只跑参考车道」模式（`mode=reference-only, collect=skip`）。
+**已定时**：Cloudflare Worker `qdii-dispatch` 的 **20:10** 槽位（含周末）触发 `publish.yml`。
+工作流 checkout 后先查 A 股交易日历（`scripts/trade_calendar.py`，内置 akshare 日历 1990-12-19~2027-12-31）：
+**非交易日自动 skip**（安装依赖/Smoke/抓数/清理/提交全部跳过，job 绿色、不产生提交，页面沿用上一交易日）；
+交易日才走「只跑参考车道」模式（`mode=reference-only, collect=skip`）。
 
-手动触发：
+手动触发（默认同门控；`force=true` 强制忽略门控）：
 
 ```bash
 gh workflow run publish.yml -f mode=reference-only -f collect=skip
+gh workflow run publish.yml -f mode=reference-only -f collect=skip -f force=true   # 非交易日补跑/测试
 ```
+
+门控带来的三处日历口径同步：连榜/主题连续按「有快照的交易日」回溯（跳过错过的周末）；环比基准取「上一份快照」而非昨日；
+消息面窗口 = max(2, 今天−上一快照日+1)（周一自动变 4 天，周五~周一，避免周末研报快讯被漏）。
 
 本地调试：
 

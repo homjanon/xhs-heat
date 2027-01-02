@@ -41,18 +41,22 @@ def _norm(s):
 # 历史日序列
 # ---------------------------------------------------------------------------
 def _history_refs(date, daily_dir, since, lookback):
-    """返回 [(date_str, reference_dict)]，从昨日往前、连续存在且 ≥ since 的日期（新→旧）。"""
+    """返回 [(date_str, reference_dict)]，从昨日往前、到 since 为止，最多 lookback 个**有快照的日期**（新→旧）。
+
+    2027-01-02 起启用交易日门控：非交易日不产出 daily，这里遇缺失日期跳过不断链
+    （连榜/名次/主题连续都按「连续有快照的交易日」计）。
+    """
     out = []
     cur = _date.fromisoformat(date)
     floor = _date.fromisoformat(since)
-    for _ in range(int(lookback)):
+    while cur > floor and len(out) < int(lookback):
         cur = cur - timedelta(days=1)
         if cur < floor:
             break
         ds = cur.isoformat()
         p = os.path.join(daily_dir or DAILY_DIR, "%s.json" % ds)
         if not os.path.exists(p):
-            break                              # 断一天就断连榜，不跨空缺续天数
+            continue                           # 非交易日/未产出：跳过，不打断连续计数
         payload = read_json(p) or {}
         out.append((ds, payload.get("reference") or {}))
     return out
@@ -75,7 +79,7 @@ def _rank_map(rows):
 # ---------------------------------------------------------------------------
 # 资产榜回算
 # ---------------------------------------------------------------------------
-def _annotate_board(rows, kind, hist_maps, hist_dates, avail_days):
+def _annotate_board(rows, kind, hist_maps, hist_dates, avail_days, reached_since=True):
     today_map = _rank_map(rows)
     maps = hist_maps                     # [昨日, 前日, ...]
     all_maps = [today_map] + maps        # 新→旧
@@ -104,7 +108,7 @@ def _annotate_board(rows, kind, hist_maps, hist_dates, avail_days):
                     streak += 1
                 else:
                     break
-        capped = bool(streak > 0 and streak >= avail_days)
+        capped = bool(streak > 0 and streak >= avail_days and reached_since)
 
         top5_7 = 0
         for m in all_maps[:7]:
@@ -198,7 +202,7 @@ def _dir_theme(dc, dw, has_prev):
     return "mixed"
 
 
-def _annotate_themes(themes, hist_themes, hist_dates, avail_days):
+def _annotate_themes(themes, hist_themes, hist_dates, avail_days, since=STREAK_SINCE):
     """hist_themes: [昨日列表, 前日列表, ...]（新→旧）；与 hist_dates 对齐"""
     if not themes:
         return themes
@@ -227,7 +231,7 @@ def _annotate_themes(themes, hist_themes, hist_dates, avail_days):
             k -= 1
             chain_idx.append(j)
         streak = len(chain_idx)
-        capped = bool(streak >= n and n >= 1 and (dates[0] == STREAK_SINCE or n == 1))
+        capped = bool(streak >= n and n >= 1 and (dates[0] == since or n == 1))
 
         prev = None
         if len(chain_idx) >= 2:
@@ -278,6 +282,9 @@ def annotate(ref, date, daily_dir=None, since=STREAK_SINCE, lookback=LOOKBACK_MA
     refs = _history_refs(date, daily_dir, since, lookback)   # [(date, ref)] 新→旧
     hist_dates = [d for d, _ in refs]
     avail_days = 1 + len(refs)                                # 含今天
+    # 连榜是否顶到口径起点（用于「口径以来每日都在」提示；被 lookback 截断时不算）
+    reached_since = bool((hist_dates and hist_dates[-1] <= str(since)) or
+                         (not hist_dates and str(date) <= str(since)))
 
     for kind in ("news", "weibo"):
         block = ref.get(kind) or {}
@@ -285,18 +292,18 @@ def annotate(ref, date, daily_dir=None, since=STREAK_SINCE, lookback=LOOKBACK_MA
         if not isinstance(rows, list) or not rows:
             continue
         hist_maps = [_rank_map(_board(r, kind)) for _, r in refs]
-        _annotate_board(rows, kind, hist_maps, hist_dates, avail_days)
+        _annotate_board(rows, kind, hist_maps, hist_dates, avail_days, reached_since)
 
     # 概念热度（2026-12-24 追加）：reference.concepts 按只数排序，规则同资产榜
     concepts = ref.get("concepts")
     if isinstance(concepts, list) and concepts:
         c_maps = [_rank_map(r.get("concepts") or []) for _, r in refs]
-        _annotate_board(concepts, "concepts", c_maps, hist_dates, avail_days)
+        _annotate_board(concepts, "concepts", c_maps, hist_dates, avail_days, reached_since)
 
     themes = ref.get("themes")
     if isinstance(themes, list) and themes:
         hist_themes = [list((r.get("themes") or [])) for _, r in refs]
-        _annotate_themes(themes, hist_themes, hist_dates, avail_days)
+        _annotate_themes(themes, hist_themes, hist_dates, avail_days, since=since)
 
     ref["hist"] = {"since": since, "available_days": avail_days,
                    "lookback_max": int(lookback), "spark_days": SPARK_DAYS,

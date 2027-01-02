@@ -303,6 +303,23 @@ def pct(x, digits=1):
     return round(float(x) * 100, digits)
 
 
+def prev_snapshot_date(snap_dir, date, max_back=30):
+    """严格早于 date 的最近一份快照日期（YYYY-MM-DD），找不到返回 None。
+
+    2027-01-02 交易日门控后非交易日不再产出：周一的环比/基准不能硬取「昨天」，
+    要取上一份实际存在的快照（周五或节前最后交易日）。
+    """
+    try:
+        d = datetime.strptime(str(date)[:10], "%Y-%m-%d").date()
+    except Exception:
+        return None
+    for i in range(1, int(max_back) + 1):
+        ds = (d - timedelta(days=i)).isoformat()
+        if os.path.exists(os.path.join(snap_dir, "%s.json" % ds)):
+            return ds
+    return None
+
+
 def die(msg, code=1):
     log("❌ " + msg)
     sys.exit(code)

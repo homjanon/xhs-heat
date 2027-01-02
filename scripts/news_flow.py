@@ -36,7 +36,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import rss_util  # noqa: E402
-from common import DATA_DIR, log, now_cn, read_json, write_json  # noqa: E402
+from common import DATA_DIR, log, now_cn, prev_snapshot_date, read_json, write_json  # noqa: E402
 
 SNAP_DIR = os.path.join(DATA_DIR, "news")
 CALIBER = "single_v3"      # 2026-12-16 起：研报只认标题 + 快讯正文门槛 + 弱别名不定归属。口径变了不算环比
@@ -174,7 +174,18 @@ def build(cfg, adict, date=None, limit_feeds=None):
     if limit_feeds:
         feeds = feeds[:limit_feeds]
 
-    window = int(ncfg.get("date_window_days", 2))
+    # 2027-01-02 交易日门控：非交易日不产出，窗口要覆盖到「上一份快照」而不是固定 2 个日历日
+    # （周一上一份是周五；窗口 = 周五~周一 共 4 天，避免周六/周五晚的研报快讯被漏掉）
+    base_window = int(ncfg.get("date_window_days", 2))
+    prev_date = prev_snapshot_date(SNAP_DIR, date)
+    gap = 1
+    if prev_date:
+        try:
+            gap = (datetime.strptime(str(date)[:10], "%Y-%m-%d")
+                   - datetime.strptime(prev_date, "%Y-%m-%d")).days
+        except Exception:
+            gap = 1
+    window = max(base_window, int(gap) + 1)
     cutoff = _cutoff(date, window)
 
     seen, feed_stat, failed = set(), [], []
@@ -275,7 +286,7 @@ def build(cfg, adict, date=None, limit_feeds=None):
                {"date": date, "items": total, "caliber": CALIBER,
                 "by_asset": {r["id"]: {"count": r["count"], "insts": r["inst_count"]} for r in rows},
                 "fetched_at": now_cn().isoformat(timespec="seconds")}, indent=None)
-    prev = read_json(os.path.join(SNAP_DIR, "%s.json" % _yesterday(date)))
+    prev = read_json(os.path.join(SNAP_DIR, "%s.json" % prev_date)) if prev_date else None
     # 口径不同（旧快照是多归属）不能直接比，否则切换日会出现假暴跌
     prev_map = ((prev or {}).get("by_asset") or {}) if (prev or {}).get("caliber") == CALIBER else {}
     for r in rows:
@@ -301,10 +312,6 @@ def build(cfg, adict, date=None, limit_feeds=None):
         "note": "" if rows else "本期无命中",
     }
 
-
-def _yesterday(date):
-    from datetime import date as _d
-    return (_d.fromisoformat(date) - timedelta(days=1)).isoformat()
 
 
 if __name__ == "__main__":
